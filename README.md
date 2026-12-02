@@ -133,7 +133,7 @@ The default and `10g` profiles differ only in two compile-only libtorrent defaul
 (`send_not_sent_low_watermark` and `max_peer_recv_buffer_size`); four other
 tunings are shared. The two libtorrent lines share that intent but each has its
 own patch pair, generated from its own tag. The runtime profiles
-(`light`/`1g`/`10g`) are `qBittorrent.conf` presets, not image axes — they are
+(`light`/`1g`/`10g+`) are `qBittorrent.conf` presets, not image axes — they are
 not built as tags. See [patches/libtorrent/README.md](patches/libtorrent/README.md).
 
 ## Runtime contract

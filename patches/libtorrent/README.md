@@ -178,4 +178,3 @@ fixed at build time, nothing here is.
 | `Session\DiskQueueSize` | `134217728` |
 | `Session\SuggestMode` | `false` |
 | `Session\BTProtocol` | `TCP` |
-| `Session\Preallocation` | `true` |
