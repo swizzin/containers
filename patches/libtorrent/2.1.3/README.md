@@ -165,10 +165,9 @@ time, nothing here is.
 | `Session\SendBufferWatermarkFactor` | `250` |
 | `Session\AsyncIOThreadsCount` | `8` on 12 threads |
 | `Session\HashingThreadsCount` | `1` unless the box has cache pressure |
-| `Session\DiskQueueSize` | `134217728` |
+| `Session\DiskQueueSize` | `536870912` |
 | `Session\SuggestMode` | `false` |
 | `Session\BTProtocol` | `TCP` |
-| `Session\Preallocation` | `true` |
 
 ## Before changing this patch
 
