@@ -1,4 +1,4 @@
-# qbittorrent
+# qBittorrent
 
 A container image of qBittorrent, built from source, in two libtorrent lines
 side by side: **qBittorrent 5.3.1** on **libtorrent 1.2.20** and on
@@ -271,12 +271,12 @@ qBittorrent: change `QBT_VERSION` at the top of the Dockerfile (for example
 
 libtorrent: each line is pinned separately. To move a line, change its
 `LT_VERSION` — for the 1.2 line that is `1.2.20`, for the 2.1 line `2.1.3` —
-and run `hack/lt-patches.sh <version>`, which regenerates that line's
+and run `apps/qbittorrent/hack/lt-patches.sh <version>`, which regenerates that line's
 `patches/libtorrent/<version>/patch` and `base.patch` from the new tag's
 `src/settings_pack.cpp` and proves both apply (see
 [patches/libtorrent/README.md](patches/libtorrent/README.md)) before anything is
 committed. Adding a third line means its patch pair plus a value in the
-`LT_VERSION` case in the Dockerfile and a matrix entry in `build.yml`;
+`LT_VERSION` case in the Dockerfile and a matrix entry in `qbittorrent-build.yml`;
 `hack/versions.sh` accepts a line only when its patch pair is present, so a tag
 can never name a libtorrent the build has no defaults for. OpenSSL: change
 `OPENSSL_TAG` (it is shared by both lines). mimalloc: change `MIMALLOC_TAG` and
@@ -299,42 +299,49 @@ only with qemu binfmt registered, and then the whole compile runs emulated
 ```sh
 # the defaults, and the safe build: base profile, baseline CPU, musl, the
 # Dockerfile's libtorrent line. Nothing has to be passed.
-docker buildx build --load --platform linux/amd64 -t qbittorrent:5.3.1-lt1.2 .
+docker buildx build --load --platform linux/amd64 \
+  -t qbittorrent:5.3.1-lt1.2 apps/qbittorrent
 
 # spelled out, with the same result
 docker buildx build --load --platform linux/amd64 \
   --build-arg PROFILE=base --build-arg ALLOCATOR=musl --build-arg MARCH=x86-64-v2 \
-  -t qbittorrent:5.3.1-lt1.2 .
+  -t qbittorrent:5.3.1-lt1.2 \
+  apps/qbittorrent
 
 # 10g profile, baseline amd64
 docker buildx build --load --platform linux/amd64 \
   --build-arg PROFILE=10g --build-arg ALLOCATOR=mimalloc --build-arg MARCH=x86-64-v2 \
-  -t qbittorrent:5.3.1-lt1.2-10g .
+  -t qbittorrent:5.3.1-lt1.2-10g \
+  apps/qbittorrent
 
 # 10g profile, znver3 amd64
 docker buildx build --load --platform linux/amd64 \
   --build-arg PROFILE=10g --build-arg ALLOCATOR=mimalloc \
-  -t qbittorrent:5.3.1-lt1.2-10g-znver3 .
+  -t qbittorrent:5.3.1-lt1.2-10g-znver3 \
+  apps/qbittorrent
 
 # the same on libtorrent 2.1.3: the line is LT_VERSION, everything else matches
 docker buildx build --load --platform linux/amd64 \
   --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=base --build-arg ALLOCATOR=musl \
   --build-arg MARCH=x86-64-v2 \
-  -t qbittorrent:5.3.1-lt2.1 .
+  -t qbittorrent:5.3.1-lt2.1 \
+  apps/qbittorrent
 docker buildx build --load --platform linux/amd64 \
   --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=10g --build-arg ALLOCATOR=mimalloc \
-  -t qbittorrent:5.3.1-lt2.1-10g-znver3 .
+  -t qbittorrent:5.3.1-lt2.1-10g-znver3 \
+  apps/qbittorrent
 
 # arm64 (on an arm64 host)
 docker buildx build --load --platform linux/arm64 \
   --build-arg PROFILE=base --build-arg ALLOCATOR=musl \
-  -t qbittorrent:5.3.1-lt1.2-arm64 .
+  -t qbittorrent:5.3.1-lt1.2-arm64 \
+  apps/qbittorrent
 ```
 
 `ALLOCATOR` always matches `PROFILE` — `base` with `musl`, `10g` with
 `mimalloc` — and the build refuses any other pairing rather than quietly
 falling back. The defaults are the safe build on purpose: `base`, `musl` and
-`x86-64-v2`, so a bare `docker build .` is an image that runs on any x86-64 CPU
+`x86-64-v2`, so a bare `docker build apps/qbittorrent` is an image that runs on any x86-64 CPU
 from ~2009 on, on the default libtorrent line. The `10g` profile and the
 `znver3` target are opt-ins, because each of them is wrong for a box that did
 not ask for it.
@@ -363,8 +370,8 @@ real gate.
 ## Verifying
 
 ```sh
-hack/verify-binary.sh qbittorrent:5.3.1-lt1.2
-hack/smoke.sh        qbittorrent:5.3.1-lt1.2
+apps/qbittorrent/hack/verify-binary.sh qbittorrent:5.3.1-lt1.2
+apps/qbittorrent/hack/smoke.sh        qbittorrent:5.3.1-lt1.2
 ```
 
 `verify-binary.sh` inspects the stripped binary: qBittorrent and libtorrent
@@ -407,17 +414,24 @@ signing key to hold or leak, and a signature can only have been made by a build
 of this project.
 
 ```sh
+# images built before the repository was renamed
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/swizzin/qbittorrent/\.github/workflows/(build|image)\.yml@refs/heads/main$' \
+  ghcr.io/swizzin/qbittorrent@sha256:<digest>
+
+# images built since
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/swizzin/containers/\.github/workflows/qbittorrent-(build|image)\.yml@refs/heads/main$' \
   ghcr.io/swizzin/qbittorrent@sha256:<digest>
 ```
 
 Two workflow files appear in that identity, which is not slack: GitHub's OIDC
 token names the workflow a job actually ran in, and a variant's per-arch image
-is built by the reusable `.github/workflows/image.yml` while the manifest
-assembled from those images is created by `.github/workflows/build.yml`. Only
-`build.yml` can start either of them, and only on `main` (see "CI"), so the
+is built by the reusable `.github/workflows/qbittorrent-image.yml` while the manifest
+assembled from those images is created by `.github/workflows/qbittorrent-build.yml`. Only
+`qbittorrent-build.yml` can start either of them, and only on `main` (see "CI"), so the
 pattern admits nothing a fork or a pull request could mint.
 
 Verify the digest, not the moving tag: the signature is a claim about an image,
@@ -426,10 +440,11 @@ naming the same bytes.
 
 ## CI
 
-`.github/workflows/build.yml` builds and verifies on every push to `main` and on
-`workflow_dispatch`, and pushes to `ghcr.io/swizzin/qbittorrent` only from
-`main`. It runs ten variants: five on libtorrent 1.2.20 and five on 2.1.3,
-each leg handed to `.github/workflows/image.yml`, the reusable workflow that
+`.github/workflows/qbittorrent-build.yml` builds and verifies on every push to
+`main` and on `workflow_dispatch`, and pushes to `ghcr.io/swizzin/qbittorrent`
+only from `main`. It is triggered only by changes under `apps/qbittorrent/` and
+by those two workflow files, so another app's release never rebuilds this one. It runs ten variants: five on libtorrent 1.2.20 and five on 2.1.3,
+each leg handed to `.github/workflows/qbittorrent-image.yml`, the reusable workflow that
 builds, verifies, smoke tests and — on `main` — pushes and signs one variant.
 The eight legs that run on GitHub-hosted runners do so in parallel, so a push
 waits for the longest build rather than the sum of all ten; the two znver3
@@ -500,7 +515,7 @@ zlib are under their own licences.
 `release-5.3.1`, libtorrent `v1.2.20` or `v2.1.3` (the line the image was
 built on), OpenSSL `openssl-3.5.9` (`OPENSSL_TAG`) and the versions of the rest
 that the pinned build script selects — plus that line's directory under
-`patches/libtorrent/` from this repository. Every pin, and the sha256 of the
+`apps/qbittorrent/patches/libtorrent/` from this repository. Every pin, and the sha256 of the
 build script and of the patch the image was built with, is recorded in
 `/app/BUILD-INFO` inside the image, so the source can be rebuilt exactly rather
 than approximately.

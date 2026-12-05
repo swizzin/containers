@@ -10,13 +10,15 @@ name: pull request
 # pull_request_target, so a run uses the pull request's own workflow files with
 # a read-only token.
 #
-# The image itself cannot be built here (that is the ten legs split across
-# build.yml's two image jobs, which needs the project's own runners for the
-# znver3 legs). So these checks need no image:
+# No image is built here: qBittorrent's ten legs span the project's own
+# runners for the znver3 legs, and the simple apps are built by
+# apps-pull-request.yml. So these checks need no image:
 # actionlint over the workflows, shellcheck over the shell scripts, hadolint
-# over the Dockerfile, and the axis and tag scheme hack/versions.sh derives.
-# hack/verify-binary.sh and hack/smoke.sh both take a built image, so nothing
-# they assert can run without a build, and those checks stay in build.yml.
+# over each Dockerfile, and the axis and tag scheme
+# apps/qbittorrent/hack/versions.sh derives.
+# apps/qbittorrent/hack/verify-binary.sh and smoke.sh both take a built image,
+# so nothing they assert can run without a build, and those checks stay in
+# qbittorrent-build.yml.
 
 on:
   pull_request:
@@ -82,12 +84,17 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck --version
-          shellcheck hack/*.sh entrypoint.sh qbt-unpack
+          # test.sh and an entrypoint live in an app directory and not every app
+          # has both, so they are found rather than globbed.
+          mapfile -t app_scripts < <(find apps -type f \
+            \( -name test.sh -o -name entrypoint.sh \) | sort)
+          shellcheck hack/*.sh apps/*/hack/*.sh apps/qbittorrent/qbt-unpack \
+            "${app_scripts[@]}"
 
       - name: hadolint
         run: |
           hadolint --version
-          hadolint Dockerfile
+          hadolint apps/*/Dockerfile
 
   static:
     name: static checks (no build)
@@ -99,24 +106,25 @@ jobs:
         with:
           persist-credentials: false
 
-      # hack/versions.sh is the single source of every tag the matrix pushes, and
-      # it reads the versions and axis defaults straight out of the Dockerfile.
-      # These assertions are the rules the README's tags table and build matrix
-      # document, and they hold for any future version bump.
+      # apps/qbittorrent/hack/versions.sh is the single source of every tag the
+      # matrix pushes, and it reads the versions and axis defaults straight out
+      # of the app's Dockerfile. These assertions are the rules the README's
+      # tags table and build matrix document, and they hold for any future
+      # version bump.
       - name: Tag and axis scheme
         run: |
           set -euo pipefail
 
-          tag() { ( eval "$(hack/versions.sh "$@")"; printf '%s\n' "${IMAGE_TAG}" ); }
-          variant() { ( eval "$(hack/versions.sh "$@")"; printf '%s\n' "${VARIANT}" ); }
-          minor() { ( eval "$(hack/versions.sh "$@")"; printf '%s\n' "${MINOR_TAG}" ); }
-          latest() { ( eval "$(hack/versions.sh "$@")"; printf '%s\n' "${LATEST}" ); }
-          suffix() { ( eval "$(hack/versions.sh "$@")"; printf '%s\n' "${SUFFIX}" ); }
+          tag() { ( eval "$(apps/qbittorrent/hack/versions.sh "$@")"; printf '%s\n' "${IMAGE_TAG}" ); }
+          variant() { ( eval "$(apps/qbittorrent/hack/versions.sh "$@")"; printf '%s\n' "${VARIANT}" ); }
+          minor() { ( eval "$(apps/qbittorrent/hack/versions.sh "$@")"; printf '%s\n' "${MINOR_TAG}" ); }
+          latest() { ( eval "$(apps/qbittorrent/hack/versions.sh "$@")"; printf '%s\n' "${LATEST}" ); }
+          suffix() { ( eval "$(apps/qbittorrent/hack/versions.sh "$@")"; printf '%s\n' "${SUFFIX}" ); }
           immutable() {
-            ( eval "$(hack/versions.sh "$@")"
+            ( eval "$(apps/qbittorrent/hack/versions.sh "$@")"
               printf 'sha-0123456789ab-%s-%s\n' "${VARIANT}" "${ARCH}" )
           }
-          eval "$(hack/versions.sh)"
+          eval "$(apps/qbittorrent/hack/versions.sh)"
           qbt="${QBT_VERSION}"
           default_line="${LT_LINE}"
 
@@ -250,7 +258,7 @@ jobs:
               $0 == job { injob = 1; next }
               injob && /^  [a-z][a-z0-9-]*:$/ { injob = 0 }
               injob && /^ +- \{ name: / { print }
-            ' .github/workflows/build.yml
+            ' .github/workflows/qbittorrent-build.yml
           }
           hosted=$(legs image-hosted)
           znver3=$(legs image-znver3)
@@ -273,7 +281,7 @@ jobs:
           # line with no patch pair, and an allocator that is not the one the
           # profile carries.
           bad() {
-            if hack/versions.sh "$@" >/dev/null 2>&1; then
+            if apps/qbittorrent/hack/versions.sh "$@" >/dev/null 2>&1; then
               printf 'versions.sh accepted: %s\n' "$*" >&2
               exit 1
             fi
@@ -328,3 +336,28 @@ jobs:
           done
           printf 'legs ok: %s hosted, %s on the self-hosted runner\n' \
             "${hosted_legs}" "${znver3_legs}"
+
+      # A simple app is everything under apps/ except qBittorrent: the generic
+      # workflows build it from apps/<name>/ and read its version from
+      # metadata.yaml. An app missing one of the three files is a build that
+      # would fail on main after merging, so it fails here first.
+      - name: App layout
+        run: |
+          set -euo pipefail
+          for dir in apps/*/; do
+            app=${dir#apps/}
+            app=${app%/}
+            [[ ${app} == qbittorrent ]] && continue
+            for file in Dockerfile metadata.yaml test.sh; do
+              if [[ ! -f "apps/${app}/${file}" ]]; then
+                printf 'apps/%s is missing %s\n' "${app}" "${file}" >&2
+                exit 1
+              fi
+            done
+            version=$(hack/app-version.sh "${app}")
+            if [[ ! ${version} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              printf 'apps/%s/metadata.yaml has an invalid version: %s\n' "${app}" "${version}" >&2
+              exit 1
+            fi
+            printf 'app ok: %s %s\n' "${app}" "${version}"
+          done
