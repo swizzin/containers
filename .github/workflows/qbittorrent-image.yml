@@ -1,38 +1,40 @@
-name: image
+name: qbittorrent image
 
-# One image leg: build it, verify the binary, smoke test it, and push and sign
-# it on main.
+# One qBittorrent image leg: build it, verify the binary, smoke test it, and
+# push and sign it on main.
 #
-# This file is a reusable workflow and only that. It is called from build.yml by
-# the two jobs that own the matrices — image-hosted (the eight legs on
-# GitHub-hosted runners, all at once) and image-znver3 (the two legs on the
-# self-hosted runner, one at a time) — so it has no triggers of its own: no
-# push, no schedule, and above all no pull_request, because a fork must never
-# reach the self-hosted runner and build.yml's trigger set is the boundary that
-# keeps it out. Nothing but build.yml may call this.
+# This file is a reusable workflow and only that. It is called from
+# qbittorrent-build.yml by the two jobs that own the matrices — image-hosted
+# (the eight legs on GitHub-hosted runners, all at once) and image-znver3 (the
+# two legs on the self-hosted runner, one at a time) — so it has no triggers of
+# its own: no push, no schedule, and above all no pull_request, because a fork
+# must never reach the self-hosted runner and qbittorrent-build.yml's trigger
+# set is the boundary that keeps it out. Nothing but qbittorrent-build.yml may
+# call this.
 #
 # Two things cross — or fail to cross — a reusable-workflow boundary in ways
 # that bite:
 #
-#   * environment variables do not. IMAGE is stated here as well as in build.yml,
-#     whose manifest job reads it, and it cannot be passed in instead: the `with`
-#     context cannot read `env`. A literal in two files is the price.
+#   * environment variables do not. IMAGE is stated here as well as in
+#     qbittorrent-build.yml, whose manifest job reads it, and it cannot be
+#     passed in instead: the `with` context cannot read `env`. A literal in two
+#     files is the price.
 #   * secrets are not inherited either, except GITHUB_TOKEN, which GitHub always
 #     grants to a called workflow. That is what the GHCR login uses, so no secret
 #     has to be declared or forwarded with `secrets: inherit`.
 #
 # Permissions are the opposite case: a called workflow can never hold more than
 # its caller grants, so id-token: write for keyless signing has to be granted by
-# build.yml on both of its image jobs, and is then declared again here so this
-# file says what the leg needs. Both jobs grant contents: read, packages: write
-# and id-token: write.
+# qbittorrent-build.yml on both of its image jobs, and is then declared again
+# here so this file says what the leg needs. Both jobs grant contents: read,
+# packages: write and id-token: write.
 
 on:
   workflow_call:
     inputs:
-      # The leg, as build.yml's matrix spells it. These are exactly the matrix
-      # fields: what this file does with them is fixed, which leg gets which
-      # value is the caller's business.
+      # The leg, as qbittorrent-build.yml's matrix spells it. These are exactly
+      # the matrix fields: what this file does with them is fixed, which leg
+      # gets which value is the caller's business.
       name:
         description: leg name, used in the job title
         required: true
@@ -127,7 +129,7 @@ jobs:
           fi
 
       - name: Read versions from the Dockerfile
-        run: hack/versions.sh "${{ inputs.allocator }}" "${{ inputs.profile }}" "${{ inputs.march }}" "${{ inputs.arch }}" "${{ inputs.lt }}" >> "${GITHUB_ENV}"
+        run: apps/qbittorrent/hack/versions.sh "${{ inputs.allocator }}" "${{ inputs.profile }}" "${{ inputs.march }}" "${{ inputs.arch }}" "${{ inputs.lt }}" >> "${GITHUB_ENV}"
 
       # One scheme for every tag (README, "Tags"). VARIANT is the variant's
       # name, lt<line>[-10g][-znver3], and every tag is that name with
@@ -184,13 +186,13 @@ jobs:
             --build-arg PROFILE="${{ inputs.profile }}" \
             --build-arg MARCH="${{ inputs.march }}" \
             --tag "${IMAGE}:${IMAGE_TAG}" \
-            .
+            apps/qbittorrent
 
       - name: Verify binary
-        run: hack/verify-binary.sh "${IMAGE}:${IMAGE_TAG}"
+        run: apps/qbittorrent/hack/verify-binary.sh "${IMAGE}:${IMAGE_TAG}"
 
       - name: Smoke test
-        run: hack/smoke.sh "${IMAGE}:${IMAGE_TAG}"
+        run: apps/qbittorrent/hack/smoke.sh "${IMAGE}:${IMAGE_TAG}"
 
       - name: Log in to GHCR
         if: github.ref == 'refs/heads/main'

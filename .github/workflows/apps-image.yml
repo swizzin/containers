@@ -1,0 +1,121 @@
+name: app image
+
+# One leg of one simple app's image: build it from apps/<name>/, run the app's
+# own test.sh, and — on main only — push and sign the per-arch image that
+# apps.yml assembles into the app's moving tags.
+#
+# This file is a reusable workflow and only that. It has no triggers, so it
+# cannot be started directly: apps.yml calls it on a push to main and
+# apps-pull-request.yml calls it on a pull request. Both callers are
+# GitHub-hosted-runner only; this file never selects a self-hosted runner, so a
+# fork's code cannot reach one.
+#
+# Permissions are not declared here: a called workflow can hold no more than
+# its caller grants, and the two callers need different sets — apps.yml grants
+# packages: write and id-token: write to push and sign, a pull request grants
+# only contents: read. The `push` input is what keeps this file from trying to
+# push on a pull request.
+#
+# GITHUB_TOKEN is the one secret a called workflow always gets, which is what
+# the GHCR login uses; nothing else crosses the boundary.
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: app name, a directory under apps/
+        required: true
+        type: string
+      version:
+        description: the app's upstream version, from metadata.yaml
+        required: true
+        type: string
+      arch:
+        description: target architecture (amd64 or arm64)
+        required: true
+        type: string
+      platform:
+        description: docker platform (linux/amd64 or linux/arm64)
+        required: true
+        type: string
+      runs_on:
+        description: runner labels, as a JSON array
+        required: true
+        type: string
+      push:
+        description: push and sign the image (main only)
+        required: true
+        type: boolean
+
+jobs:
+  image:
+    name: build, test, push (${{ inputs.app }} ${{ inputs.arch }})
+    # Native amd64 and native arm64, so the build needs no binfmt and the app's
+    # test.sh runs on the architecture it was built for.
+    runs-on: ${{ fromJSON(inputs.runs_on) }}
+    timeout-minutes: 60
+    env:
+      IMAGE: ghcr.io/swizzin/${{ inputs.app }}
+      TAG: ${{ inputs.version }}-${{ inputs.arch }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up buildx
+        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+
+      - name: Build
+        run: |
+          docker buildx build \
+            --load \
+            --platform "${{ inputs.platform }}" \
+            --progress=plain \
+            --build-arg APP_VERSION="${{ inputs.version }}" \
+            --tag "${IMAGE}:${TAG}" \
+            "apps/${{ inputs.app }}"
+
+      - name: Test
+        run: "apps/${{ inputs.app }}/test.sh \"${IMAGE}:${TAG}\""
+
+      - name: Log in to GHCR
+        if: inputs.push && github.ref == 'refs/heads/main'
+        uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        if: inputs.push && github.ref == 'refs/heads/main'
+        run: |
+          # An immutable tag is never re-pushed: <sha>-<arch> names this
+          # commit's image and this leg's architecture. The moving tag is
+          # <version>-<arch>, which the manifest job in apps.yml assembles from
+          # both architectures.
+          immutable="sha-${GITHUB_SHA::12}-${{ inputs.arch }}"
+          if docker buildx imagetools inspect "${IMAGE}:${immutable}" >/dev/null 2>&1; then
+            printf 'refusing to re-push immutable tag %s: it already exists\n' "${immutable}" >&2
+            exit 1
+          fi
+          for tag in "${immutable}" "${TAG}"; do
+            docker tag "${IMAGE}:${TAG}" "${IMAGE}:${tag}"
+            docker push "${IMAGE}:${tag}"
+          done
+
+      - name: Install cosign
+        if: inputs.push && github.ref == 'refs/heads/main'
+        uses: sigstore/cosign-installer@d7543c93d881b35a8faa02e8e3605f69b7a1ce62 # v3.10.1
+        with:
+          cosign-release: 'v2.6.5'
+
+      - name: Sign the pushed digest
+        if: inputs.push && github.ref == 'refs/heads/main'
+        run: |
+          set -eu
+          # Keyless: the signature names this workflow and this commit, and it
+          # is a claim about the digest, not about a moving tag.
+          immutable="sha-${GITHUB_SHA::12}-${{ inputs.arch }}"
+          digest=$(docker buildx imagetools inspect "${IMAGE}:${immutable}" \
+            --format '{{.Manifest.Digest}}')
+          printf 'signing %s: %s\n' "${immutable}" "${digest}"
+          cosign sign --yes "${IMAGE}@${digest}"

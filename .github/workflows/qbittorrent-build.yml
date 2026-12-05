@@ -1,4 +1,4 @@
-name: build
+name: qbittorrent build
 
 on:
   # The trigger set here is a security boundary, not a convenience. This
@@ -11,14 +11,22 @@ on:
   # and builds nothing, because a fork must never reach the self-hosted runner.
   #
   # The boundary covers two files: the legs themselves run in the reusable
-  # .github/workflows/image.yml, which has no triggers of its own (`on:
-  # workflow_call` only) and so cannot be started by anything but this
+  # .github/workflows/qbittorrent-image.yml, which has no triggers of its own
+  # (`on: workflow_call` only) and so cannot be started by anything but this
   # workflow.
+  #
+  # The path filter keeps the image to changes in its own tree: nothing this
+  # workflow publishes depends on another app or on the repository's docs.
   push:
     branches:
       - main
-    paths-ignore:
-      - '**/*.md'
+    paths:
+      - 'apps/qbittorrent/**'
+      # A documentation edit changes no build input and must not re-point the
+      # moving tags at a rebuild.
+      - '!apps/qbittorrent/**/*.md'
+      - '.github/workflows/qbittorrent-build.yml'
+      - '.github/workflows/qbittorrent-image.yml'
   workflow_dispatch:
 
 permissions:
@@ -34,7 +42,7 @@ env:
 
 jobs:
   # Ten legs, split by where they can run, each leg handed to
-  # .github/workflows/image.yml.
+  # .github/workflows/qbittorrent-image.yml.
   #
   # Where a variant runs is part of the matrix. The baseline builds (x86-64-v2
   # amd64, armv8-a arm64) run natively on GitHub-hosted runners, so they need
@@ -58,7 +66,7 @@ jobs:
   # a single image. Which job a leg lands in changes none of that.
   image-hosted:
     name: build, verify, push (${{ matrix.name }})
-    uses: ./.github/workflows/image.yml
+    uses: ./.github/workflows/qbittorrent-image.yml
     # A called workflow can never hold more than its caller grants, so the
     # permission set the leg needs is granted here: packages: write to push and
     # id-token: write for keyless signing. The manifest job grants the same, and
@@ -98,12 +106,12 @@ jobs:
       platform: ${{ matrix.platform }}
       multi: ${{ matrix.multi }}
       # A workflow input is a scalar, so the runner labels cross the boundary as
-      # JSON and image.yml hands them back to runs-on with fromJSON.
+      # JSON and qbittorrent-image.yml hands them back to runs-on with fromJSON.
       runs_on: ${{ toJSON(matrix.runs_on) }}
 
   image-znver3:
     name: build, verify, push (${{ matrix.name }})
-    uses: ./.github/workflows/image.yml
+    uses: ./.github/workflows/qbittorrent-image.yml
     # The same grant as image-hosted, for the same reason: a called workflow can
     # be given no more than its caller holds, and the leg signs what it pushes.
     permissions:
@@ -175,7 +183,7 @@ jobs:
           # The allocator is an argument because it follows the profile: base
           # is musl, 10g is mimalloc.
           add() {
-            eval "$(hack/versions.sh "$1" "$2" x86-64-v2 amd64 "$3")"
+            eval "$(apps/qbittorrent/hack/versions.sh "$1" "$2" x86-64-v2 amd64 "$3")"
             local names="${IMAGE_TAG},${MINOR_TAG},${VARIANT}"
             if [ "${LATEST}" = "true" ]; then names="${names},latest"; fi
             moving+=("${names}")

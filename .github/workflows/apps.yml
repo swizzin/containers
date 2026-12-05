@@ -1,0 +1,180 @@
+name: apps
+
+# The simple apps: every apps/<name>/ except qBittorrent, which has its own
+# workflow. On a push to main: build the app for amd64 and arm64 natively, run
+# its test.sh, push and sign each per-arch image, then assemble and sign the
+# app's moving and immutable multi-arch tags. A manual dispatch rebuilds one app
+# or all of them, which is how the first publish after a merge happens when the
+# merge commit carries [skip ci].
+#
+# Everything here runs on GitHub-hosted runners; nothing selects the
+# self-hosted runner qBittorrent's znver3 legs need. A fork cannot start this
+# workflow: it has no pull_request trigger. A pull request is built, and never
+# pushed, by apps-pull-request.yml.
+#
+# The tag scheme is qBittorrent's, with the app's own version in place of
+# qBittorrent's and no variant: <version> (moving), <version minor> (moving
+# while that minor is current), latest (rolling), sha-<12> (immutable, one
+# multi-arch manifest). The per-arch images are <version>-<arch>, the manifest
+# job's inputs and not for pinning.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/**'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: app under apps/ to build (empty builds every app)
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: changed apps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      legs: ${{ steps.matrix.outputs.legs }}
+      apps: ${{ steps.matrix.outputs.apps }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The diff is between two commits, not a shallow checkout.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A push knows the commit before it; a dispatch has no diff to read, so
+      # every app (or the one named) is the candidate. The runner label per
+      # architecture is part of the matrix hack/app-matrix.sh prints.
+      - name: Build the matrix
+        id: matrix
+        env:
+          DISPATCH_APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            before=--all
+            wanted=()
+            if [[ -n "${DISPATCH_APP}" ]]; then
+              wanted=("${DISPATCH_APP}")
+            fi
+            out=$(hack/app-matrix.sh "${before}" HEAD "${wanted[@]}")
+          else
+            out=$(hack/app-matrix.sh "${{ github.event.before }}" "${{ github.sha }}")
+          fi
+          printf 'legs=%s\n' "$(jq -c '.legs' <<<"${out}")" >> "${GITHUB_OUTPUT}"
+          printf 'apps=%s\n' "$(jq -c '.apps' <<<"${out}")" >> "${GITHUB_OUTPUT}"
+
+  image:
+    name: build, test, push (${{ matrix.app }} ${{ matrix.arch }})
+    needs: detect
+    if: needs.detect.outputs.legs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.detect.outputs.legs) }}
+    uses: ./.github/workflows/apps-image.yml
+    # A called workflow can never hold more than its caller grants. This job
+    # pushes and signs, so it grants the token that can.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ matrix.version }}
+      arch: ${{ matrix.arch }}
+      platform: ${{ matrix.platform }}
+      # A workflow input is a scalar, so the runner labels cross the boundary
+      # as JSON and apps-image.yml hands them back to runs-on with fromJSON.
+      runs_on: ${{ toJSON(matrix.runs_on) }}
+      push: true
+
+  manifest:
+    name: assemble and sign (${{ matrix.app }})
+    needs: [detect, image]
+    if: needs.detect.outputs.apps != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.detect.outputs.apps) }}
+    env:
+      IMAGE: ghcr.io/swizzin/${{ matrix.app }}
+      VERSION: ${{ matrix.version }}
+    steps:
+      - name: Set up buildx
+        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+
+      - name: Log in to GHCR
+        uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Assemble the manifests
+        run: |
+          set -eu
+          minor=$(cut -d. -f1-2 <<< "${VERSION}")
+          immutable="sha-${GITHUB_SHA::12}"
+          moving="${VERSION} ${minor} latest"
+
+          assemble() {
+            local name="$1"
+            docker buildx imagetools create --tag "${IMAGE}:${name}" \
+              "${IMAGE}:${VERSION}-amd64" "${IMAGE}:${VERSION}-arm64"
+          }
+
+          # The moving names are re-pointed at this commit's per-arch images on
+          # every push.
+          for name in ${moving}; do
+            assemble "${name}"
+          done
+
+          # The immutable name is created once; a refusal leaves the registry
+          # as it was for every name, because it is checked first.
+          if docker buildx imagetools inspect "${IMAGE}:${immutable}" >/dev/null 2>&1; then
+            printf 'refusing to re-push immutable tag %s: it already exists\n' "${immutable}" >&2
+            exit 1
+          fi
+          assemble "${immutable}"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@d7543c93d881b35a8faa02e8e3605f69b7a1ce62 # v3.10.1
+        with:
+          cosign-release: 'v2.6.5'
+
+      - name: Sign the assembled manifests
+        run: |
+          set -eu
+          minor=$(cut -d. -f1-2 <<< "${VERSION}")
+          immutable="sha-${GITHUB_SHA::12}"
+          # A moving manifest's names all share one digest, so the versioned
+          # name stands for the minor and latest names too. The immutable
+          # manifest is a second digest.
+          for tag in "${VERSION}" "${immutable}"; do
+            digest=$(docker buildx imagetools inspect "${IMAGE}:${tag}" \
+              --format '{{.Manifest.Digest}}')
+            printf 'signing %s: %s\n' "${tag}" "${digest}"
+            cosign sign --yes "${IMAGE}@${digest}"
+          done
+          printf 'published %s %s, %s, latest, %s\n' "${IMAGE}" "${VERSION}" "${minor}" "${immutable}"
