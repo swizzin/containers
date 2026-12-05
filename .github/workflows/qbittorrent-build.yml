@@ -22,6 +22,9 @@ on:
       - main
     paths:
       - 'apps/qbittorrent/**'
+      # A documentation edit changes no build input and must not re-point the
+      # moving tags at a rebuild.
+      - '!apps/qbittorrent/**/*.md'
       - '.github/workflows/qbittorrent-build.yml'
       - '.github/workflows/qbittorrent-image.yml'
   workflow_dispatch:
