@@ -96,6 +96,20 @@
     },
     {
       "customType": "regex",
+      "description": "jfa-go itself, from its release tags. apps/jfa-go/metadata.yaml's version is the one place the version lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION, and the Dockerfile's tarball URL names it too. A bump is not one value: the Dockerfile's JFA_SHA256 is the new tarball's checksum, which Renovate cannot compute, so its pull request changes metadata.yaml alone, the ADD --checksum refuses the download, and the maintainer replaces the checksum before the build runs. The three numeric parts keep a prerelease tag out. Not automerged: a release is a new image with new defaults, and the PR's own build and smoke test are the proof, not a reason to skip reading it.",
+      "managerFilePatterns": [
+        "/^apps\\/jfa-go\\/metadata\\.yaml$/"
+      ],
+      "matchStrings": [
+        "\\nversion: \"(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
+      "depNameTemplate": "hrfee/jfa-go",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
       "description": "Calibre's empty-library schema, fetched at build time so the image can ship a library Calibre-Web accepts (the app cannot create one). The tag and the sha256 are two ARGs because Renovate cannot compute the second: a bump changes CALIBRE_TAG alone, the ADD --checksum refuses the new file, and the maintainer replaces CALIBRE_SHA256 from the new tag before the build runs. A newer schema is also fine for an older image; this pin only has to move when the SQL is worth re-reading. Not automerged, for the same reason as mimalloc.",
       "managerFilePatterns": [
         "/^apps\\/calibre-web\\/Dockerfile$/"

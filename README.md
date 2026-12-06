@@ -22,6 +22,7 @@ Every image here follows one rule, and it is what the chart's Pod Security
 |---|---|---|
 | [`ghcr.io/swizzin/qbittorrent`](apps/qbittorrent/README.md) | qBittorrent 5.3.1 on libtorrent 1.2.20 or 2.1.3, static musl, in a default and a `10g` profile across amd64 and arm64 | `<qbt>-lt<line>[-10g][-znver3]`, `<qbt minor>-…`, `sha-<12>-…` (see the app's README) |
 | [`ghcr.io/swizzin/calibre-web`](apps/calibre-web/README.md) | Calibre-Web 0.6.27, the web interface for a Calibre library | `0.6.27`, `0.6`, `latest`, `sha-<12>` |
+| [`ghcr.io/swizzin/jfa-go`](apps/jfa-go/README.md) | jfa-go 0.6.0, the page that invites people onto a Jellyfin server | `0.6.0`, `0.6`, `latest`, `sha-<12>` |
 
 qBittorrent's tags carry the libtorrent line, the profile and the CPU target
 because those are build axes of that image; the simple apps have none, so their
