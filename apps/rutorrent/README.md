@@ -54,7 +54,7 @@ docker run -d --name rutorrent \
 # socket directories, and the fixture in test.sh is its reference config.
 docker run -d --name rutorrent-web \
   --read-only --tmpfs /tmp --user 101:65534 \
-  -v /srv/rtorrent/srv:/srv:ro \
+  -v /srv/rtorrent/srv:/srv/rutorrent:ro \
   -v /srv/rtorrent/run-rtorrent:/run/rtorrent:ro \
   -v /srv/rtorrent/run-php:/run/php:ro \
   nginxinc/nginx-unprivileged
