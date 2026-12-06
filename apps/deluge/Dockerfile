@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 #
 # Deluge 2.2.0 headless, one image per libtorrent line; README.md has the
 # runtime contract, the design notes and the pins.

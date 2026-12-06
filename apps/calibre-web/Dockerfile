@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 #
 # Calibre-Web from the pinned PyPI release; README.md has the runtime contract,
 # the design notes and the pins.
