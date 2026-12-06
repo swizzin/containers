@@ -9,7 +9,7 @@ ARG ALPINE_IMAGE=docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be344
 # mkbrr is Go, and its go.mod asks for a newer Go than Alpine's package.
 ARG GOLANG_IMAGE=docker.io/library/golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
 # The one unrar every image here carries: qBittorrent copies the same digest.
-ARG UNRAR_IMAGE=ghcr.io/linuxserver/unrar:7.2.7-ls18@sha256:48c0ce2609bb3c35764956bbd9395e95b177421e3c74b3628c3676029f24f2e0
+ARG UNRAR_IMAGE=ghcr.io/linuxserver/unrar:7.3.2-ls19@sha256:9f1d78bb7c2439ae5938f73c294b17dbc2b9f61b8260eae91bd0a004c1de2198
 
 # mkbrr, the create plugin's default torrent builder, built from source.
 ARG MKBRR_VERSION=1.30.0
