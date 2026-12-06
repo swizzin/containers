@@ -48,10 +48,15 @@ php="rtorrent-smoke-php-$$"
 web="rtorrent-smoke-web-$$"
 
 mkdir -p "${work}/config" "${work}/data/downloads/rtorrent" \
+    "${work}/data/downloads/create-src" \
     "${work}/run-rtorrent" "${work}/run-php" "${work}/tree"
+# A small, known input for the create plugin: a 64 KiB file, hashed with 32 KiB
+# pieces, so the result has two pieces and a piece length of 32768 (mkbrr's
+# smallest exponent is 15).
+dd if=/dev/zero of="${work}/data/downloads/create-src/test.bin" bs=1024 count=64 status=none
 chmod 0777 "${work}/config" "${work}/data" "${work}/data/downloads" \
-    "${work}/data/downloads/rtorrent" "${work}/run-rtorrent" "${work}/run-php" \
-    "${work}/tree"
+    "${work}/data/downloads/rtorrent" "${work}/data/downloads/create-src" \
+    "${work}/run-rtorrent" "${work}/run-php" "${work}/tree"
 
 cleanup() {
     docker rm -f "${rt}" "${php}" "${web}" >/dev/null 2>&1 || true
@@ -471,6 +476,41 @@ if grep -q '"country":"us"' <<<"${geo_action}"; then
     ok "the geoip plugin answers a country for a peer"
 else
     bad "the geoip plugin answers a country for a peer (got: $(head -c 160 <<<"${geo_action}"))"
+fi
+
+# The create plugin, end to end: its action makes a task, rtorrent runs the
+# mkbrr wrapper, and the result is a torrent parsed with ruTorrent's own reader.
+create_resp=$(docker exec "${rt}" curl -sS -X POST \
+    --data-urlencode 'cmd=create' \
+    --data-urlencode 'path_edit=/data/downloads/create-src' \
+    --data-urlencode 'piece_size=32' \
+    --data-urlencode 'trackers=https://example.com/announce' \
+    --data-urlencode 'comment=' \
+    --data-urlencode 'source=' \
+    --data-urlencode 'start_seeding=0' \
+    --data-urlencode 'private=0' \
+    --data-urlencode 'hybrid=0' \
+    "http://${web}:8080/rutorrent/plugins/create/action.php" 2>/dev/null || true)
+result=
+for _ in $(seq 1 30); do
+    result=$(docker exec "${php}" sh -c \
+        'ls /config/rutorrent/share/users/*/settings/tasks/*/result.torrent /config/rutorrent/share/settings/tasks/*/result.torrent 2>/dev/null | head -n 1' \
+        2>/dev/null || true)
+    [[ -n ${result} ]] && break
+    sleep 1
+done
+parsed=
+if [[ -n ${result} ]]; then
+    parsed=$(docker exec "${php}" php -r '
+require "/rutorrent/php/Torrent.php";
+$torrent = new Torrent($argv[1]);
+echo $torrent->errors() ? "error" : $torrent->piece_length() . "|" . $torrent->name();
+' "${result}" 2>/dev/null || true)
+fi
+if [[ ${parsed} == '32768|create-src' ]]; then
+    ok "the create plugin makes a torrent with mkbrr (32 KiB pieces)"
+else
+    bad "the create plugin makes a torrent with mkbrr (32 KiB pieces) (got: ${parsed:-nothing} from $(head -c 160 <<<"${create_resp}"))"
 fi
 
 missing=$(docker exec "${rt}" sh -c '

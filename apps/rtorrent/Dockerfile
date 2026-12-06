@@ -37,6 +37,14 @@
 # metadata.yaml and pass APP_VERSION, so a hand build passes it too (README).
 
 ARG ALPINE_IMAGE=docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+# mkbrr is Go, and its go.mod asks for a newer Go than Alpine's package, so it
+# is built in the upstream toolchain image, pinned by digest.
+ARG GOLANG_IMAGE=docker.io/library/golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+
+# mkbrr, the create plugin's default torrent builder, built from the release's
+# source. A global ARG because the Go stage and the build stage both read it.
+ARG MKBRR_VERSION=1.30.0
+ARG MKBRR_SHA256=da0749fb88753bd65750f9ddbca6d3894c191b8fba7526833cf81b17f04c08f8
 
 FROM ${ALPINE_IMAGE} AS build
 
@@ -57,20 +65,20 @@ ARG CARES_SHA256=9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2
 ARG CURL_VERSION=8.23.0
 ARG CURL_SHA256=e3de77cfa6367083c776a26647fc9f633b538c06c3baa73d931a252ac8f72b49
 
-# The create plugin's external torrent builder. DumpTorrent is not here: its
-# v1.7.0 tag carries no LICENSE file, so the image does not redistribute it and
-# the dump plugin stays off.
+# The create plugin's torrent builders: mkbrr (the default) and mktorrent
+# (the fallback). DumpTorrent is not here: its v1.7.0 tag carries no LICENSE
+# file, so the image does not redistribute it and the dump plugin stays off.
 ARG MKTORRENT_VERSION=1.1
 ARG MKTORRENT_SHA256=d0f47500192605d01b5a2569c605e51ed319f557d24cfcbcb23a26d51d6138c9
-
 # mimalloc, linked into rTorrent as an object so every allocation in the
-# process (libtorrent included) goes through it. v3.5.4, not 3.6.x. The object
-# is built with the same -O2/-flto flags as the daemon; MI_NO_OPT_ARCH keeps
-# mimalloc's own armv8.1-a target out of an armv8-a image. MI_PROFILE is left at
-# its default: 3.5.4's profile-off build does not compile (pprof.c), and the
-# profiler is inert unless MIMALLOC_PROFILE is set.
-ARG MIMALLOC_TAG=v3.5.4
-ARG MIMALLOC_SHA256=36e9b5bf1bb703567a0347491721ce2098000db8284dc55cd53d211452723cdb
+# process (libtorrent included) goes through it. The pin is qBittorrent's, and
+# one Renovate group moves both images. The object is built with the same
+# -O2/-flto flags as the daemon; MI_NO_OPT_ARCH keeps mimalloc's own
+# armv8.1-a target out of an armv8-a image. MI_STATS and MI_PROFILE are off:
+# nothing reads either, and the build fails unless mimalloc's configure output
+# says so.
+ARG MIMALLOC_TAG=v3.7.1
+ARG MIMALLOC_SHA256=8bc9f820eaf3dad3509d7930d80c40512bc51e04989641f892ee64c46b7ab0d8
 
 # Extra link flags for rTorrent's own link, after the mimalloc object.
 ARG TORRENT_LDFLAGS=""
@@ -137,8 +145,14 @@ RUN set -eux; \
 RUN set -eux; \
     cmake -S /tmp/mimalloc/src -B /tmp/mimalloc/build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DMI_OVERRIDE=ON -DMI_BUILD_OBJECT=ON \
-        -DMI_LIBC_MUSL=ON -DMI_SECURE=OFF -DMI_NO_OPT_ARCH=ON \
-        -DCMAKE_C_FLAGS="-O2 -flto -pipe -frecord-gcc-switches"; \
+        -DMI_BUILD_SHARED=OFF -DMI_BUILD_STATIC=ON -DMI_BUILD_TESTS=OFF \
+        -DMI_LIBC_MUSL=ON -DMI_SECURE=OFF -DMI_DEBUG=OFF -DMI_NO_OPT_ARCH=ON \
+        -DMI_STATS=OFF -DMI_PROFILE=OFF \
+        -DCMAKE_C_FLAGS="-O2 -flto -pipe -frecord-gcc-switches" \
+        > /tmp/mimalloc/configure.log 2>&1; \
+    cat /tmp/mimalloc/configure.log; \
+    grep -qF 'Disable detailed statistics' /tmp/mimalloc/configure.log; \
+    grep -qF 'Disable profiling' /tmp/mimalloc/configure.log; \
     cmake --build /tmp/mimalloc/build; \
     test -s /tmp/mimalloc/build/mimalloc.o
 
@@ -231,7 +245,7 @@ ADD --checksum=sha256:${DBIP_SHA256} \
     https://download.db-ip.com/free/dbip-country-lite-${DBIP_MONTH}.mmdb.gz \
     /tmp/dbip.mmdb.gz
 
-COPY patches/rutorrent-geoip-country.patch /tmp/
+COPY patches/ /tmp/patches/
 
 # Each archive's top directory is its repository name and version, so strip it
 # and name the theme by the folder ruTorrent should show in its picker. The one
@@ -240,14 +254,37 @@ RUN set -eux; \
     mkdir -p /out /themes/dracula /themes/modernui /themes/material3 \
         /themes/quickbox /themes/fixdate /dbip; \
     tar -xzf /tmp/rutorrent.tar.gz --strip-components=1 -C /out; \
-    patch -d /out -p1 -i /tmp/rutorrent-geoip-country.patch; \
+    patch -d /out -p1 -i /tmp/patches/rutorrent-geoip-country.patch; \
+    patch -d /out -p1 -i /tmp/patches/rutorrent-create-mkbrr.patch; \
+    chmod 0755 /out/plugins/create/mkbrr.sh; \
     tar -xzf /tmp/dracula.tar.gz --strip-components=1 -C /themes/dracula; \
     tar -xzf /tmp/modernui.tar.gz --strip-components=1 -C /themes/modernui; \
     tar -xzf /tmp/material3.tar.gz --strip-components=1 -C /themes/material3; \
     tar -xzf /tmp/quickbox.tar.gz --strip-components=1 -C /themes/quickbox; \
     tar -xzf /tmp/fixdate.tar.gz --strip-components=1 -C /themes/fixdate; \
     gzip -dc /tmp/dbip.mmdb.gz > /dbip/dbip-country-lite.mmdb; \
-    rm -f /tmp/*.tar.gz /tmp/dbip.mmdb.gz /tmp/rutorrent-geoip-country.patch
+    rm -f /tmp/*.tar.gz /tmp/dbip.mmdb.gz; \
+    rm -rf /tmp/patches
+
+# mkbrr: a static Go binary (CGO off), built from the release's source at the
+# version pinned above. Its go.sum pins the modules; the stage's image digest
+# pins the toolchain.
+FROM ${GOLANG_IMAGE} AS mkbrr
+
+ARG MKBRR_VERSION
+ARG MKBRR_SHA256
+
+ADD --checksum=sha256:${MKBRR_SHA256} \
+    https://github.com/autobrr/mkbrr/archive/refs/tags/v${MKBRR_VERSION}.tar.gz \
+    /tmp/mkbrr.tar.gz
+
+WORKDIR /src
+RUN set -eux; \
+    mkdir -p /src /out; \
+    tar -xzf /tmp/mkbrr.tar.gz --strip-components=1 -C /src; \
+    CGO_ENABLED=0 go build -trimpath \
+        -ldflags "-s -w -X main.version=v${MKBRR_VERSION}" \
+        -o /out/mkbrr .
 
 FROM ${ALPINE_IMAGE}
 
@@ -285,6 +322,7 @@ RUN set -eux; \
 
 COPY --from=build /usr/local/bin/rtorrent /usr/local/bin/rtorrent
 COPY --from=build /usr/local/bin/mktorrent /usr/local/bin/mktorrent
+COPY --from=mkbrr /out/mkbrr /usr/local/bin/mkbrr
 COPY --from=build /usr/local/lib/libtorrent.so* /usr/local/lib/
 # The c-ares build of libcurl, which rTorrent and libtorrent link and PHP's
 # curl extension loads (the soname is libcurl.so.4 like the distro's).

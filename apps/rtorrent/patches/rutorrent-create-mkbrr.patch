@@ -1,0 +1,66 @@
+diff -ruN orig/plugins/create/action.php new/plugins/create/action.php
+--- a/plugins/create/action.php	2026-12-02 16:48:05.000000000 -0700
++++ b/plugins/create/action.php	2026-12-05 21:24:30.056480271 -0700
+@@ -239,7 +239,8 @@
+                         if (!$pathToCreatetorrent || ($pathToCreatetorrent == "")) {
+                             $pathToCreatetorrent = createExternalEXE($useExternal);
+                         }
+-                        if ($useExternal == "mktorrent") {
++                        // mkbrr and mktorrent take the piece size as a 2^n exponent.
++                        if (($useExternal == "mktorrent") || ($useExternal == "mkbrr")) {
+                             $piece_size = log($piece_size, 2);
+                         }
+                         // The interface sends hybrid=0 for an unticked box.
+diff -ruN orig/plugins/create/conf.php new/plugins/create/conf.php
+--- a/plugins/create/conf.php	2026-12-02 16:48:05.000000000 -0700
++++ b/plugins/create/conf.php	2026-12-05 21:24:30.056519211 -0700
+@@ -9,6 +9,7 @@
+ // "mktorrent" - use program mktorrent (see http://mktorrent.sourceforge.net)
+ // "buildtorrent" - use program buildtorrent (see http://claudiusmaximus.goto10.org/cm/torrent.html)
+ // "torrenttools" - use program torrenttools (see http://github.com/fbdtemme/torrenttools)
++// "mkbrr" - use program mkbrr (see https://github.com/autobrr/mkbrr)
+ $pathToCreatetorrent = '';	// Something like /bin/createtorrent, or /bin/transmission-create. If empty, program will be found in PATH.
+ 
+ $recentTrackersMaxCount = 15;
+diff -ruN orig/plugins/create/mkbrr.sh new/plugins/create/mkbrr.sh
+--- a/plugins/create/mkbrr.sh	1969-12-31 16:00:00.000000000 -0800
++++ b/plugins/create/mkbrr.sh	2026-12-05 21:24:30.056573731 -0700
+@@ -0,0 +1,26 @@
++#!/bin/sh
++#
++# $1 - taskNo
++# $2 - php
++# $3 - mkbrr
++# $4 - path
++# $5 - piece size exponent (2^n bytes)
++# $6 - user
++# $7 - dir
++# $8 - hybrid (unused: mkbrr creates v1 torrents)
++
++"${3}" create "${4}" -l "${5}" -t dummy --private=false -q -o "${7}/temp.torrent"
++last=$?
++chmod a+r "${7}/temp.torrent"
++if [ $last -eq 0 ] ; then
++	echo 'Try to correct torrent file...'
++	cd "$(dirname $0)"
++	"${2}" ./correct.php ${1} "${6}"
++	last=$?
++	if [ $last -eq 0 ] ; then
++		echo 'Done.'
++	else
++		echo 'Error.'
++	fi
++fi
++exit $last
+diff -ruN orig/plugins/create/plugin.info new/plugins/create/plugin.info
+--- a/plugins/create/plugin.info	2026-12-02 16:48:05.000000000 -0700
++++ b/plugins/create/plugin.info	2026-12-05 21:24:30.056554831 -0700
+@@ -5,7 +5,7 @@
+ rtorrent.need: 0
+ rtorrent.remote: error
+ rtorrent.external.error: php
+-rtorrent.script.error: buildtorrent.sh,createtorrent.sh,inner.sh,mktorrent.sh,torrenttools.sh,transmissioncreate.sh
++rtorrent.script.error: buildtorrent.sh,createtorrent.sh,inner.sh,mkbrr.sh,mktorrent.sh,torrenttools.sh,transmissioncreate.sh
+ rtorrent.php.error: correct.php,createtorrent.php,conf.php
+ php.extensions.error: json
+ php.extensions.warning: mbstring

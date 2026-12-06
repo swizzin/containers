@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Every pin this repository carries. Two kinds of bump may merge themselves and the rest wait. The base images the Dockerfiles pull are the exceptions: the qBittorrent stages' Alpine and unrar and the simple apps' Python base. qbittorrent-build.yml proves the first two on main before any tag moves (every leg builds, runs apps/qbittorrent/hack/verify-binary.sh and smoke.sh, and pushes only after both pass), and apps-pull-request.yml builds and smoke-tests each simple app on the pull request itself, so a Python base that does not work fails there. Everything rendered into an image (qBittorrent, libtorrent, OpenSSL, mimalloc, the build script, Calibre-Web, Calibre's empty-library schema, rTorrent's release pair with its curl and c-ares, ruTorrent, mktorrent, the GitHub Actions) is a pull request for the maintainer: several of those pins need an edit Renovate cannot make (a libtorrent patch pair regenerated from the new tag, the sha256 of a source tarball). Merging is Renovate's, after the checks on the branch are green (platformAutomerge is off): GitHub's own auto-merge merges the moment a pull request is mergeable, and not every check on this repository is required. The base images are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
+  "description": "Every pin this repository carries. Two kinds of bump may merge themselves and the rest wait. The base images the Dockerfiles pull are the exceptions: the qBittorrent stages' Alpine and unrar and the simple apps' Python base. qbittorrent-build.yml proves the first two on main before any tag moves (every leg builds, runs apps/qbittorrent/hack/verify-binary.sh and smoke.sh, and pushes only after both pass), and apps-pull-request.yml builds and smoke-tests each simple app on the pull request itself, so a Python base that does not work fails there. Everything rendered into an image (qBittorrent, libtorrent, OpenSSL, mimalloc, the build script, Calibre-Web, Calibre's empty-library schema, rTorrent's release pair with its curl and c-ares, ruTorrent, mkbrr, mktorrent, the GitHub Actions) is a pull request for the maintainer: several of those pins need an edit Renovate cannot make (a libtorrent patch pair regenerated from the new tag, the sha256 of a source tarball). Merging is Renovate's, after the checks on the branch are green (platformAutomerge is off): GitHub's own auto-merge merges the moment a pull request is mergeable, and not every check on this repository is required. The base images are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
   "extends": [
     "config:recommended"
   ],
@@ -292,6 +292,20 @@
     },
     {
       "customType": "regex",
+      "description": "mkbrr, the create plugin's default torrent builder, built from the release's source. The tag and the source tarball's sha256 are two ARGs because Renovate cannot compute the second: a bump changes the tag alone and the ADD --checksum refuses the new archive until MKBRR_SHA256 is replaced by hand, the same shape as the mktorrent pin. Not automerged, for that reason.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG MKBRR_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "autobrr/mkbrr",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
       "description": "ruTorrent itself, from its release tags. apps/rtorrent/metadata.yaml's version is the one place it lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION and tag the image with it, and the Dockerfile checksums the tarball beside it. It stays on the 5.x line. Not automerged: a release is a new tree and a build to read.",
       "managerFilePatterns": [
         "/^apps\\/rtorrent\\/metadata\\.yaml$/"
@@ -468,11 +482,11 @@
       "allowedVersions": "/^0\\.16\\.\\d+$/"
     },
     {
-      "description": "mimalloc stays on 3.5.x for the rTorrent image: 3.6 and 3.7 are a different allocator generation to re-read, and 3.5.4's profile-off object does not compile. A bump within 3.5 is still a build and a liveness check.",
+      "description": "mimalloc is one pin across the images that link it (qBittorrent's 10g profiles and rTorrent), so one pull request moves both, and each image's build and liveness check is the proof. It is not automerged: a new allocator is a build to read on both architectures.",
       "matchDepNames": [
         "microsoft/mimalloc"
       ],
-      "allowedVersions": "/^3\\.5\\.\\d+$/"
+      "groupName": "mimalloc"
     },
     {
       "description": "ruTorrent stays on the 5.x line in the same way: a major release is a new UI and a new tree to read, and this image's config.local.php names its settings.",

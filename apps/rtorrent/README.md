@@ -255,7 +255,7 @@ only what a box wants without being configured, and leaves the rest available:
 **on by default:** `diskspace` (free-space meter), `seedingtime` (Added/Finished
 and seeding highlight), `uploadeta` (upload target and ETA columns), `trafic`
 (per-tracker totals), `theme` (the theme picker), `httprpc` (the UI's RPC door,
-below), `geoip`, `create` (mktorrent), and `_task` (the background-task
+below), `geoip`, `create` (mkbrr), and `_task` (the background-task
 plumbing those plugins spawn work through).
 
 **off, available:** everything else, including `autotools`, `ratio`,
@@ -294,11 +294,20 @@ system and no root at runtime.
 `php` (cli, on rTorrent's `PATH`) is the important one: the rTorrent-side
 plugins run `php` on ruTorrent's own scripts through `execute`. In both
 variants: `curl`, `gzip`, `pgrep`, `mediainfo`, `unzip` and `7zip`, plus
-`mktorrent` 1.1, the create plugin's external torrent builder
-(`plugins/create/conf.local.php` sets it, so creation hashes with mktorrent
-rather than the PHP fallback). The `-full` variant adds `ffmpeg` (screenshots)
+`mkbrr` 1.30.0, the create plugin's default torrent builder, and `mktorrent`
+1.1 as its documented fallback. Both are set in
+`plugins/create/conf.local.php`; creation hashes with mkbrr rather than the
+PHP fallback. The `-full` variant adds `ffmpeg` (screenshots)
 and `sox` (spectrogram); the slim one leaves both out, and those two plugins
 are off by default anyway.
+
+ruTorrent itself has no mkbrr backend, so `patches/rutorrent-create-mkbrr.patch`
+adds one: a `mkbrr.sh` wrapper with mktorrent's argument contract, the line
+that makes the create action hand it a 2^n piece size, and the script's entry
+in the plugin's allow-list (`plugin.info`). It is written to be sent upstream
+(PR text in `patches/README.md`). mkbrr creates v1 torrents only; the create
+plugin still uses its internal hybrid writer when the hybrid box is ticked
+(`$useInternalHybrid` stays true).
 
 DumpTorrent is not shipped: its `v1.7.0` tag carries no `LICENSE` file, so the
 image does not redistribute it, and the `dump` plugin stays off. `unrar` is not
@@ -357,15 +366,14 @@ cannot compute a sha256.
 
 ## Allocator
 
-rTorrent links **mimalloc v3.5.4** as an object file, built with the daemon's
+rTorrent links **mimalloc v3.7.1** as an object file, built with the daemon's
 `-O2 -flto` flags and placed first on its link line, so the executable's
 `malloc` is mimalloc for the whole process, libtorrent's allocations included
-(`MI_BUILD_OBJECT=ON`, `MI_OVERRIDE=ON`, `MI_LIBC_MUSL=ON`, `MI_SECURE=OFF`, a
-Release build). It is 3.5.4 rather than the 3.6/3.7 line on purpose.
-`MI_NO_OPT_ARCH=ON` keeps mimalloc's own `-march=armv8.1-a` out of an
-armv8-a image. `MI_PROFILE` stays at its default because 3.5.4's profile-off
-object does not compile; the profiler is inert unless `MIMALLOC_PROFILE` is
-set. PHP (FPM and CLI) is not linked with it.
+(`MI_BUILD_OBJECT=ON`, `MI_OVERRIDE=ON`, `MI_LIBC_MUSL=ON`, `MI_SECURE=OFF`,
+`MI_STATS=OFF`, `MI_PROFILE=OFF`, `MI_DEBUG=OFF`, a Release build). It is the
+same pin as qBittorrent's, and one Renovate group moves both images.
+`MI_NO_OPT_ARCH=ON` keeps mimalloc's own `-march=armv8.1-a` out of an armv8-a
+image. PHP (FPM and CLI) is not linked with it.
 
 `test.sh` starts rTorrent with `MIMALLOC_VERBOSE=1` and checks the
 `mimalloc: process init` line, next to a `strings` check that the binary
@@ -457,9 +465,10 @@ docker build --build-arg APP_VERSION=5.3.28 --build-arg IMAGE_VARIANT=full \
 apps/rtorrent/test.sh rtorrent:full
 ```
 
-The images are **97 MB** (`slim`) and **237 MB** (`full`) on amd64, down from
-a single 778 MB Debian image: Country GeoIP instead of City takes 114 MB off,
-Alpine and the split into two variants take the rest. Both are built on Alpine
+The images are **115 MB** (`slim`) and **255 MB** (`full`) on amd64, down
+from a single 778 MB Debian image: Country GeoIP instead of City takes 114 MB
+off, Alpine and the split into two variants take the rest, and mkbrr and
+mimalloc add about 18 MB to each. Both are built on Alpine
 3.24 (musl) for the build and the runtime; rTorrent 0.16 builds on musl without
 a source change, and the only patch in this directory is the geoip one.
 
@@ -473,16 +482,17 @@ panel's getter batch, a `d.multicall` listing and a ratio-group set all answer
 without an XML-RPC fault, that the `httprpc` endpoint and the geoip plugin
 answer, that the extra themes are present, that `ffmpeg`/`sox` are in `-full`
 and absent from `slim`, that neither container logged `Method '...' not
-defined`, that `conf/` is not served, that every process is uid 12345, that
+defined`, that `conf/` is not served, that the create plugin makes a torrent with mkbrr whose
+piece length is the requested one, that every process is uid 12345, that
 both sockets are `0660`, and that nothing was written outside `/config` and
 `/tmp`.
 
 The build pins the rTorrent and libtorrent tarballs by version and sha256
 (`RTORRENT_VERSION`, `RTORRENT_SHA256`, `LIBTORRENT_VERSION`,
 `LIBTORRENT_SHA256`), c-ares and curl the same way, the ruTorrent tarball by
-`APP_VERSION` and `RUTORRENT_SHA256`, mktorrent, the four theme sets and
-fixdate by version and sha256, the DB-IP database by month and sha256, and the
-Alpine base image by digest. A release-pair bump is two
+`APP_VERSION` and `RUTORRENT_SHA256`, mkbrr, mktorrent, mimalloc, the four
+theme sets and fixdate by version and sha256, the DB-IP database by month and
+sha256, and the Alpine and Go base images by digest. A release-pair bump is two
 versions and three values; Renovate bumps the versions and the sha256s are
 replaced by hand, the same as the qBittorrent image's pins.
 
@@ -497,6 +507,6 @@ there by version and sha256.
 
 The extras keep their own licences, recorded in the tables above: Dracula
 (MIT), ModernUI (GPL-3.0), Material3 (GPL-3.0), club-QuickBox (Unlicense),
-fixdate (MIT), mktorrent (GPL-2.0-or-later), c-ares (MIT), mimalloc (MIT)
-and curl (curl licence). IP geolocation data is DB-IP Lite,
+fixdate (MIT), mktorrent (GPL-2.0-or-later), mkbrr (GPL-2.0-or-later),
+c-ares (MIT), mimalloc (MIT) and curl (curl licence). IP geolocation data is DB-IP Lite,
 **CC BY 4.0**, attributed to [DB-IP](https://db-ip.com).
