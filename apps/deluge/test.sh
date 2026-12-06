@@ -92,6 +92,12 @@ else
     ok "the runtime carries no Boost shared library"
 fi
 
+# The Extractor plugin shells out to `unrar` on PATH for .rar.
+unrar_out=$(docker run --rm "${image}" unrar 2>&1 || true)
+grep -q 'UNRAR' <<<"${unrar_out}" \
+    && ok "unrar runs" \
+    || bad "unrar runs (got: $(head -2 <<<"${unrar_out}"))"
+
 # The chart enables SessionSettings in core.conf and writes the preset file;
 # this is the same first start, with the plugin's own setting one the test can
 # read back and one no libtorrent line knows (which must be skipped).

@@ -19,6 +19,19 @@ carries no pip, no wheel and no compiler: setuptools stays only because Deluge
 imports `pkg_resources`, and Deluge's tests and GTK UI and Twisted's test
 runner are removed.
 
+## What is in the image
+
+- Deluge 2.2.0, the daemon and the web UI.
+- libtorrent 2.1.3 or 1.2.20 and Boost.Python 1.86.0, both linked statically into
+  the one extension module.
+- mimalloc 3.7.1, preloaded.
+- `unrar` 7.23 (from `ghcr.io/linuxserver/unrar`, Alpine build).
+
+Deluge's `Extractor` plugin finds its tools on `PATH`
+(`deluge/plugins/Extractor/deluge_extractor/core.py:61`): `.rar` is
+`unrar x -o+ -y` (`:70`). The plugin is off unless `enabled_plugins` names it;
+unrar is present for when it is.
+
 ## Tags
 
 | tag | what it is |
@@ -280,8 +293,8 @@ preset the chart writes) shared through
 image imports, that `SessionSettings` applied a preset value, that an added
 magnet appears and the alert thread survives it with no traceback, that a
 listed subnet gets an admin session without a cookie, that mimalloc is live
-under `MIMALLOC_VERBOSE=1`, the uid, PID 1, and that `/config` and `/tmp` are
-the only trees either process wrote. It runs against both variants.
+under `MIMALLOC_VERBOSE=1`, that `unrar` runs, the uid, PID 1, and that
+`/config` and `/tmp` are the only trees either process wrote. It runs against both variants.
 
 The build pins the PyPI sdist, the libtorrent tarball, the Boost tarball, the
 mimalloc tarball and the Python base image by version and sha256/digest.
@@ -348,8 +361,9 @@ build. This image has no profile axis and applies none.
 
 Deluge is GPL-3.0-or-later, so this image is too
 (`org.opencontainers.image.licenses=GPL-3.0-or-later`). It also redistributes
-libtorrent (BSD-3-Clause), Boost.Python (BSL-1.0) and mimalloc (MIT), each
-built from the release named in this directory's Dockerfile. The corresponding
+libtorrent (BSD-3-Clause), Boost.Python (BSL-1.0), mimalloc (MIT) and UnRAR
+(RARLAB's freeware, from the pinned `ghcr.io/linuxserver/unrar` image), each
+built from or taken at the pin named in this directory's Dockerfile. The corresponding
 source is the Deluge release in the image's version label and the patch in
 `patches/`, plus the libtorrent, Boost and mimalloc tarballs pinned by version
 and sha256 in the Dockerfile, and the build steps there.

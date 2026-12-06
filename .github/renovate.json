@@ -196,7 +196,7 @@
       "allowedVersions": "/^3\\.5\\.\\d+$/"
     },
     {
-      "description": "A base image may merge itself once the branch's checks are green, and those checks are only the linters: the proof comes from qbittorrent-build.yml on main, which builds every leg, verifies and smoke tests it, and pushes only after both pass. So a broken Alpine or unrar digest leaves main red with no tag moved and the registry as it was, and nothing bad reaches a user -- which is why this one class of bump does not need a person.",
+      "description": "A base image may merge itself once the branch's checks are green: apps-pull-request.yml builds and smoke-tests each simple app on the pull request, and qbittorrent-build.yml on main builds every qBittorrent leg and pushes only after its checks pass. So a broken Alpine or unrar digest leaves the registry as it was, which is why this one class of bump does not need a person.",
       "matchDepNames": [
         "docker.io/library/alpine",
         "ghcr.io/linuxserver/unrar"

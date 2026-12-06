@@ -20,6 +20,12 @@
 
 ARG PYTHON_IMAGE=docker.io/library/python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
 
+# RARLAB's UnRAR, for Deluge's Extractor plugin: it runs `unrar` from PATH for
+# .rar (deluge/plugins/Extractor/deluge_extractor/core.py:61-70). The binary is
+# the one every image here uses, from the same digest, so one unrar reaches all
+# of them; the Renovate rule for that dep bumps them together.
+ARG UNRAR_IMAGE=ghcr.io/linuxserver/unrar@sha256:48c0ce2609bb3c35764956bbd9395e95b177421e3c74b3628c3676029f24f2e0
+
 ###############################################################################
 # build
 ###############################################################################
@@ -181,6 +187,8 @@ RUN python setup.py -q bdist_egg
 ###############################################################################
 # runtime
 ###############################################################################
+FROM --platform=${TARGETPLATFORM} ${UNRAR_IMAGE} AS unrar
+
 FROM ${PYTHON_IMAGE}
 
 ARG APP_VERSION
@@ -228,11 +236,12 @@ RUN python -c "import importlib.metadata as m, sys; \
 v = m.version('deluge'); \
 sys.exit(0 if v == '${APP_VERSION}' else 'installed deluge ' + v + ', expected ${APP_VERSION}')"
 
-# The extension module and mimalloc; the rest of its DT_NEEDED (libpython,
-# libssl, libcrypto, libstdc++, musl) is the base image's own.
+# The extension module, mimalloc and UnRAR; the rest of the module's DT_NEEDED
+# (libpython, libssl, libcrypto, libstdc++, musl) is the base image's own.
 COPY --from=build /usr/local/lib/python3.12/site-packages/libtorrent*.so \
     /usr/local/lib/python3.12/site-packages/
 COPY --from=build /opt/mimalloc/lib/libmimalloc.so* /usr/local/lib/
+COPY --from=unrar /usr/bin/unrar-alpine /usr/bin/unrar
 COPY --from=plugin /src/dist/*.egg \
     /usr/local/lib/python3.12/site-packages/deluge/plugins/
 
