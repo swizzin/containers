@@ -178,6 +178,46 @@
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v(?<version>.*)$",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "mkbrr, the toolbox's torrent creator, from its release tags. The version and the two release archives' sha256 are separate ARGs because Renovate cannot compute a digest: a bump changes MKBRR_VERSION alone, the Dockerfile's ADD --checksum refuses the new archives, and the maintainer replaces MKBRR_LINUX_X86_64_SHA256 and MKBRR_LINUX_ARM64_SHA256 from the release before the build runs. That is the intended shape of this pull request, not a broken one. Not automerged: a new mkbrr is a new torrent writer, and the toolbox's smoke test creates and inspects a torrent with it.",
+      "managerFilePatterns": [
+        "/^apps\\/toolbox\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG MKBRR_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "autobrr/mkbrr",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "par2cmdline-turbo, the toolbox's par2: Alpine's par2cmdline package is the single-threaded line, so this is built from the release source. Same split as mkbrr, for the same reason: the version moves in a pull request, and PAR2_SHA256 is replaced by hand from the release because Renovate cannot compute a tarball's digest. Not automerged: it is compiled here, so a bump is a build and a read of what changed.",
+      "managerFilePatterns": [
+        "/^apps\\/toolbox\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG PAR2_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "animetosho/par2cmdline-turbo",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "pyrosimple, the toolbox's rTorrent tools (rtcontrol and the rest), from PyPI. Its dependencies resolve from PyPI at build time within the ranges the release declares, the same way Calibre-Web's do, and the image's digest records the set a build got. Not automerged: a release is a new set of commands and formats, and the smoke test only proves it installed.",
+      "managerFilePatterns": [
+        "/^apps\\/toolbox\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG PYROSIMPLE_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "pyrosimple",
+      "datasourceTemplate": "pypi"
     }
   ],
   "packageRules": [

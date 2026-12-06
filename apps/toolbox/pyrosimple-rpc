@@ -1,0 +1,17 @@
+#!/bin/sh
+# rtcontrol and rtxmlrpc, with the rTorrent RPC URL taken from the environment.
+#
+# pyrosimple reads its connection from PYRO_SCGI_URL (and from
+# $HOME/.config/pyrosimple/config.toml); the s5n chart sets RTORRENT_RPC_URL to
+# the rtorrent container's /RPC2 path, so a run with that variable set needs no
+# configuration. An explicit PYRO_SCGI_URL wins.
+#
+# The name this is called as is the pyrosimple command it runs: the image makes
+# it available as rtcontrol and rtxmlrpc.
+
+if [ -z "${PYRO_SCGI_URL:-}" ] && [ -n "${RTORRENT_RPC_URL:-}" ]; then
+    PYRO_SCGI_URL=${RTORRENT_RPC_URL}
+    export PYRO_SCGI_URL
+fi
+
+exec "/opt/pyrosimple/bin/${0##*/}" "$@"

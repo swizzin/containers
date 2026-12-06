@@ -1,0 +1,23 @@
+#!/bin/sh
+# ssh, scp and sftp with a passwd entry for the uid the container runs as.
+#
+# OpenSSH calls getpwuid at startup and exits with "No user exists for uid" when
+# /etc/passwd has no entry for it. The image is run as the seedbox's own uid,
+# which no image built here can know in advance, so libnss_wrapper supplies the
+# entry from a file generated on first use; the tools are otherwise stock
+# OpenSSH. The name this is called as is the OpenSSH program it runs.
+
+if ! id -un >/dev/null 2>&1; then
+    dir=${TMPDIR:-/tmp}/.toolbox-nss
+    if mkdir -p "${dir}" 2>/dev/null; then
+        printf 'box:x:%s:%s:toolbox:%s:/bin/sh\n' \
+            "$(id -u)" "$(id -g)" "${HOME:-/tmp}" >"${dir}/passwd"
+        printf 'box:x:%s:\n' "$(id -g)" >"${dir}/group"
+        NSS_WRAPPER_PASSWD=${dir}/passwd
+        NSS_WRAPPER_GROUP=${dir}/group
+        LD_PRELOAD=/usr/lib/libnss_wrapper.so
+        export NSS_WRAPPER_PASSWD NSS_WRAPPER_GROUP LD_PRELOAD
+    fi
+fi
+
+exec "/usr/bin/${0##*/}" "$@"
