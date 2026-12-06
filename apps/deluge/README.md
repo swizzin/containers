@@ -65,7 +65,7 @@ daemon; the chart's second container names the web entry point itself.
 | config | `/config` (`auth`, `core.conf`, `web.conf`, `hostlist.conf`, `session-settings.json`, `ssl/`, `state/`, `torrentfiles/`, `plugins/` and libtorrent's `*.state`) |
 | `HOME` | `/config` |
 | temp files | `/tmp` (`PYTHON_EGG_CACHE=/tmp/python-eggs`) |
-| allocator | `LD_PRELOAD=/usr/local/lib/libmimalloc.so` (mimalloc 3.5.4) |
+| allocator | `LD_PRELOAD=/usr/local/lib/libmimalloc.so` (mimalloc 3.7.1) |
 | daemon RPC | `127.0.0.1:58846`, TLS, and only local clients while `allow_remote` is false |
 | web UI | `0.0.0.0:8112`, or `interface`/`port` in `web.conf` |
 | JSON API | `POST /json` on the web port |
@@ -189,17 +189,20 @@ does not run on Deluge 2.
 
 ### Why mimalloc
 
-Both entry points run their whole Python process on mimalloc 3.5.4
+Both entry points run their whole Python process on mimalloc 3.7.1
 (`LD_PRELOAD=/usr/local/lib/libmimalloc.so`): Python's own objects and every
 libtorrent worker thread allocate through it. On musl, glibc's malloc and
 arenas are not the allocator libtorrent's threading was tuned against, and the
-allocator was the one build axis qBittorrent's image already treats as part of
-its profile. It is built from the pinned tarball with `MI_LIBC_MUSL=ON` and
-`MI_SECURE=OFF`, runs on mimalloc's defaults (no `MIMALLOC_*` tuning), and the
-smoke test proves it is live by starting `deluged` with `MIMALLOC_VERBOSE=1`
-and reading `mimalloc: process init` from its first output
-(`mimalloc/src/init.c:558`). 3.5.4, not the 3.6 line, which turns the profiler
-on by default.
+allocator is the one build axis qBittorrent's image already treats as part of
+its profile. It is the same release qBittorrent's image pins, built with its
+options: `MI_LIBC_MUSL=ON`, `MI_NO_OPT_ARCH=ON` (mimalloc's own
+`-march=armv8.1-a` would fault on an ARMv8.0 core), and `MI_SECURE`,
+`MI_DEBUG`, `MI_STATS` and `MI_PROFILE` off, because nothing reads the last
+two and a Release build turns both on. There is no `MIMALLOC_*` environment
+tuning. The smoke test proves it is live by starting `deluged` with
+`MIMALLOC_VERBOSE=1` and reading `mimalloc: process init` from its first
+output (`mimalloc/src/heap/process.c:760`). Renovate groups this pin with
+qBittorrent's, so one version reaches both images.
 
 ### Behind a proxy under a path
 

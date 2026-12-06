@@ -47,11 +47,12 @@ ARG BOOST_VERSION=1.86.0
 ARG BOOST_TARBALL=boost_1_86_0
 ARG BOOST_SHA256=2575e74ffc3ef1cd0babac2c1ee8bdb5782a0ee672b1912da40e5b4b591ca01f
 
-# mimalloc, preloaded into the Python process (README "Why mimalloc"). 3.5.4 is
-# deliberate: the 3.6 line turns the profiler on by default. The tag and the
-# archive's sha256 are two ARGs because Renovate cannot compute the second.
-ARG MIMALLOC_TAG=v3.5.4
-ARG MIMALLOC_SHA256=36e9b5bf1bb703567a0347491721ce2098000db8284dc55cd53d211452723cdb
+# mimalloc, preloaded into the Python process (README "Why mimalloc"). This is
+# the same release apps/qbittorrent has pinned; a Renovate rule groups them. The
+# tag and the archive's sha256 are two ARGs because Renovate cannot compute the
+# second.
+ARG MIMALLOC_TAG=v3.7.1
+ARG MIMALLOC_SHA256=8bc9f820eaf3dad3509d7930d80c40512bc51e04989641f892ee64c46b7ab0d8
 
 # hadolint ignore=DL3018
 RUN apk add --no-cache \
@@ -114,24 +115,35 @@ ADD --checksum=sha256:${MIMALLOC_SHA256} \
     https://github.com/microsoft/mimalloc/archive/refs/tags/${MIMALLOC_TAG}.tar.gz \
     /tmp/mimalloc.tar.gz
 
-# MI_LIBC_MUSL is what makes mimalloc's own libc calls compatible with this
-# base. The profiler and the security mitigations are off: the image runs on
-# mimalloc's defaults and nothing reads either.
+# The options are apps/qbittorrent's, with a shared library instead of an object
+# because this image preloads it. MI_LIBC_MUSL is what makes mimalloc's libc
+# calls compatible with this base. MI_STATS and MI_PROFILE are off: nothing
+# reads either. MI_NO_OPT_ARCH keeps mimalloc's own -march=armv8.1-a out of the
+# arm64 build, which would fault on an ARMv8.0 core. The build fails unless
+# mimalloc's configure output says the two are off.
 RUN set -eux; \
     mkdir -p /tmp/mimalloc-src; \
     tar xzf /tmp/mimalloc.tar.gz -C /tmp/mimalloc-src --strip-components=1; \
     cmake -S /tmp/mimalloc-src -B /tmp/mimalloc-build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/opt/mimalloc \
-        -DMI_LIBC_MUSL=ON \
-        -DMI_SECURE=OFF \
+        -DMI_OVERRIDE=ON \
         -DMI_BUILD_SHARED=ON \
         -DMI_BUILD_STATIC=OFF \
         -DMI_BUILD_OBJECT=OFF \
-        -DMI_BUILD_TESTS=OFF; \
+        -DMI_BUILD_TESTS=OFF \
+        -DMI_SECURE=OFF \
+        -DMI_DEBUG=OFF \
+        -DMI_LIBC_MUSL=ON \
+        -DMI_NO_OPT_ARCH=ON \
+        -DMI_STATS=OFF \
+        -DMI_PROFILE=OFF > /tmp/mimalloc-configure.log 2>&1; \
+    cat /tmp/mimalloc-configure.log; \
+    grep -qF 'Disable detailed statistics' /tmp/mimalloc-configure.log; \
+    grep -qF 'Disable profiling' /tmp/mimalloc-configure.log; \
     cmake --build /tmp/mimalloc-build -j"$(nproc)"; \
     cmake --install /tmp/mimalloc-build; \
-    rm -rf /tmp/mimalloc.tar.gz /tmp/mimalloc-src /tmp/mimalloc-build; \
+    rm -rf /tmp/mimalloc.tar.gz /tmp/mimalloc-src /tmp/mimalloc-build /tmp/mimalloc-configure.log; \
     test -e /opt/mimalloc/lib/libmimalloc.so
 
 # The proof that the extension is the pinned line, that it carries no Boost

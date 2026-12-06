@@ -167,7 +167,7 @@
     },
     {
       "customType": "regex",
-      "description": "mimalloc, preloaded into the deluge image's Python process. The 3.5 line is deliberate: 3.6 turns mimalloc's profiler on by default, which this image has no reader for. The tarball's sha256 is a person's half of a bump (the ADD --checksum refuses a new archive). Not automerged, for the same reason as the other pins.",
+      "description": "mimalloc, preloaded into the deluge image's Python process. It is the same pin as qBittorrent's (grouped below), built as a shared library with qBittorrent's CMake options; the tarball's sha256 is a person's half of a bump (the ADD --checksum refuses a new archive). Not automerged, for the same reason as the other pins.",
       "managerFilePatterns": [
         "/^apps\\/deluge\\/Dockerfile$/"
       ],
@@ -244,14 +244,11 @@
       "automerge": true
     },
     {
-      "description": "The deluge image stays on mimalloc 3.5: the 3.6 line turns the profiler on by default, and the image has no reader for it. Scoped to the deluge Dockerfile so qBittorrent's own mimalloc pin is not constrained.",
-      "matchFileNames": [
-        "apps/deluge/Dockerfile"
-      ],
+      "description": "mimalloc is one pin across qBittorrent's 10g builds and the deluge image: one version, one pull request, so its configure output and both sha256 halves are read together.",
       "matchDepNames": [
         "microsoft/mimalloc"
       ],
-      "allowedVersions": "/^3\\.5\\.\\d+$/"
+      "groupName": "mimalloc"
     }
   ]
 }
