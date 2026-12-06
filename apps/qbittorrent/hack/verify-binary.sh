@@ -66,12 +66,11 @@ bin="${tmpdir}/qbittorrent-nox"
 # The image identifies its own build axes through BUILD-INFO. march and arch
 # default to the values an image from before those fields carried, and the
 # libtorrent line is read from BUILD-INFO too: two lines are built, each with
-# its own patch pair, so the image itself says which one it was built on. The
-# `allocator` field predates all of them and defaults to musl; an image that
-# predates the fields the pairing check below needs is a frozen pre-scheme
-# image, and the check refuses it rather than guessing which malloc it links.
+# its own patch pair, so the image itself says which one it was built on. Every
+# image links mimalloc, so `allocator` must say so; an image that says anything
+# else is not one this repository builds, and the check refuses it rather than
+# guessing which malloc it carries.
 allocator=$(sed -n 's/^allocator=//p' "${tmpdir}/BUILD-INFO")
-allocator="${allocator:-musl}"
 profile=$(sed -n 's/^profile=//p' "${tmpdir}/BUILD-INFO")
 profile="${profile:-10g}"
 arch=$(sed -n 's/^arch=//p' "${tmpdir}/BUILD-INFO")
@@ -80,25 +79,14 @@ march=$(sed -n 's/^march=//p' "${tmpdir}/BUILD-INFO")
 march="${march:-znver3}"
 lt=$(sed -n 's/^libtorrent=//p' "${tmpdir}/BUILD-INFO")
 lt="${lt:-${LT_VERSION}}"
-case "${allocator}" in
-    musl|mimalloc) ;;
-    *) printf 'verify-binary: unknown allocator %q in BUILD-INFO\n' "${allocator}" >&2; exit 2 ;;
-esac
+if [[ ${allocator} != "mimalloc" ]]; then
+    printf 'verify-binary: BUILD-INFO says allocator=%q, but every image links mimalloc\n' \
+        "${allocator}" >&2
+    exit 2
+fi
 case "${profile}" in
     base|10g) ;;
     *) printf 'verify-binary: unknown profile %q in BUILD-INFO\n' "${profile}" >&2; exit 2 ;;
-esac
-# The allocator follows the profile: base is musl, 10g is mimalloc, on every
-# libtorrent line and every architecture. The Dockerfile and hack/versions.sh
-# both refuse any other pairing, so an image claiming one is describing a build
-# this repository cannot make.
-case "${profile}:${allocator}" in
-    base:musl|10g:mimalloc) ;;
-    *)
-        printf 'verify-binary: BUILD-INFO pairs profile %s with allocator %s, but base links musl and 10g links mimalloc\n' \
-            "${profile}" "${allocator}" >&2
-        exit 2
-        ;;
 esac
 printf 'profile: %s  arch: %s  march: %s  allocator: %s  libtorrent: %s\n\n' \
     "${profile}" "${arch}" "${march}" "${allocator}" "${lt}"
@@ -143,28 +131,20 @@ else
     ok "binary is free of gcov/fprofile/tcmalloc artefacts"
 fi
 
-if [[ ${allocator} == "mimalloc" ]]; then
-    # Static presence alone is not enough: prove mimalloc is the live allocator
-    # at runtime. MIMALLOC_VERBOSE/SHOW_STATS are set only for this check, so
-    # the runtime image keeps mimalloc's default behaviour.
-    if grep -aq 'mimalloc' "${bin}"; then
-        ok "mimalloc is compiled into the binary"
-    else
-        bad "mimalloc is compiled into the binary"
-    fi
-
-    verbose_out=$(docker run --rm -e MIMALLOC_VERBOSE=1 --entrypoint /app/qbittorrent-nox "${image}" --version 2>&1 || true)
-    if grep -q 'mimalloc: process init' <<<"${verbose_out}"; then
-        ok "MIMALLOC_VERBOSE=1 proves mimalloc is the live allocator"
-    else
-        bad "MIMALLOC_VERBOSE=1 proves mimalloc is the live allocator (got: $(head -c 300 <<<"${verbose_out}"))"
-    fi
+# Static presence alone is not enough: prove mimalloc is the live allocator at
+# runtime. MIMALLOC_VERBOSE is set only for this check, so the runtime image
+# keeps mimalloc's default behaviour.
+if grep -aq 'mimalloc' "${bin}"; then
+    ok "mimalloc is compiled into the binary"
 else
-    if grep -aq 'mimalloc' "${bin}"; then
-        bad "musl variant is free of mimalloc artefacts"
-    else
-        ok "musl variant is free of mimalloc artefacts"
-    fi
+    bad "mimalloc is compiled into the binary"
+fi
+
+verbose_out=$(docker run --rm -e MIMALLOC_VERBOSE=1 --entrypoint /app/qbittorrent-nox "${image}" --version 2>&1 || true)
+if grep -q 'mimalloc: process init' <<<"${verbose_out}"; then
+    ok "MIMALLOC_VERBOSE=1 proves mimalloc is the live allocator"
+else
+    bad "MIMALLOC_VERBOSE=1 proves mimalloc is the live allocator (got: $(head -c 300 <<<"${verbose_out}"))"
 fi
 
 # --------------------------------------------------------------------------
@@ -271,18 +251,16 @@ expect "BUILD-INFO records libtorrent=${lt}" \
     grep -qx "libtorrent=${lt}" "${tmpdir}/BUILD-INFO"
 expect "BUILD-INFO records allocator=${allocator}" \
     grep -qx "allocator=${allocator}" "${tmpdir}/BUILD-INFO"
-if [[ ${allocator} == "mimalloc" ]]; then
-    expect "BUILD-INFO records mimalloc tag ${MIMALLOC_TAG}" \
-        grep -qx "mimalloc_tag=${MIMALLOC_TAG}" "${tmpdir}/BUILD-INFO"
-    expect "BUILD-INFO records the mimalloc tarball sha256" \
-        grep -qx "mimalloc_sha256=${MIMALLOC_SHA256}" "${tmpdir}/BUILD-INFO"
-    # Statistics and sampled profiling are compiled out (the Dockerfile checks
-    # mimalloc's configure output; BUILD-INFO records that it did).
-    expect "BUILD-INFO records mimalloc statistics off" \
-        grep -qx "mimalloc_stats=off" "${tmpdir}/BUILD-INFO"
-    expect "BUILD-INFO records mimalloc profiling off" \
-        grep -qx "mimalloc_profile=off" "${tmpdir}/BUILD-INFO"
-fi
+expect "BUILD-INFO records mimalloc tag ${MIMALLOC_TAG}" \
+    grep -qx "mimalloc_tag=${MIMALLOC_TAG}" "${tmpdir}/BUILD-INFO"
+expect "BUILD-INFO records the mimalloc tarball sha256" \
+    grep -qx "mimalloc_sha256=${MIMALLOC_SHA256}" "${tmpdir}/BUILD-INFO"
+# Statistics and sampled profiling are compiled out (the Dockerfile checks
+# mimalloc's configure output; BUILD-INFO records that it did).
+expect "BUILD-INFO records mimalloc statistics off" \
+    grep -qx "mimalloc_stats=off" "${tmpdir}/BUILD-INFO"
+expect "BUILD-INFO records mimalloc profiling off" \
+    grep -qx "mimalloc_profile=off" "${tmpdir}/BUILD-INFO"
 
 # --------------------------------------------------------------------------
 # image layout and configuration (runs the image's shell, so amd64 / qemu only)
@@ -351,13 +329,13 @@ check_label org.opencontainers.image.source https://github.com/swizzin/qbittorre
 check_label org.opencontainers.image.licenses 'Apache-2.0 AND GPL-3.0-or-later'
 check_label org.opencontainers.image.version "${QBT_VERSION}"
 
-# The OCI description records which allocator the image carries.
+# The OCI description says which malloc the image links.
 description=$(docker image inspect -f '{{json .Config.Labels}}' "${image}" \
     | sed -n 's/.*"org.opencontainers.image.description":"\([^"]*\)".*/\1/p')
-if grep -qF "${allocator}" <<<"${description}"; then
-    ok "OCI description mentions the ${allocator} allocator"
+if grep -qF 'mimalloc' <<<"${description}"; then
+    ok "OCI description mentions mimalloc"
 else
-    bad "OCI description mentions the ${allocator} allocator (got: ${description})"
+    bad "OCI description mentions mimalloc (got: ${description})"
 fi
 
 if [[ ${can_run} == 1 ]]; then
