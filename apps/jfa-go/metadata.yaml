@@ -2,6 +2,6 @@
 # bumps (a custom manager in .github/renovate.json), and the value the generic
 # workflows hand to the image as APP_VERSION.
 name: jfa-go
-description: Invites people onto a Jellyfin server
+description: "jfa-go 0.6.0, invite links and accounts for a Jellyfin server, in one static binary. Tags: <version> (0.6.0), <minor> (0.6), latest, sha-<12>; per-arch <version>-amd64 and -arm64 are manifest inputs. No variants; pin by digest."
 upstream: https://github.com/hrfee/jfa-go
 version: "0.6.0"

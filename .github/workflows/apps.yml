@@ -128,6 +128,10 @@ jobs:
     env:
       IMAGE: ghcr.io/swizzin/${{ matrix.app }}
       VERSION: ${{ matrix.version }}
+      DESCRIPTION: ${{ matrix.description }}
+      LICENSES: ${{ matrix.licenses }}
+      PACKAGE_URL: https://github.com/swizzin/containers/tree/main/apps/${{ matrix.app }}
+      DOCS_URL: https://github.com/swizzin/containers/blob/main/apps/${{ matrix.app }}/README.md
       # The variant list crosses the boundary as JSON for the same reason the
       # runner labels do; empty for an app with one image.
       VARIANTS: ${{ toJSON(matrix.variants) }}
@@ -142,16 +146,39 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Install regctl
+        run: |
+          set -euo pipefail
+          # buildx refuses annotations on a Docker manifest list, and the
+          # per-arch images are Docker media types; regctl builds the same
+          # index as OCI over the same digests, annotations included.
+          curl -fsSL -o regctl \
+            https://github.com/regclient/regclient/releases/download/v0.11.1/regctl-linux-amd64
+          printf '%s  %s\n' d3de5d4e1bc4d771a56a835294f597815b67bb6c0c32462a8aa880e2ba831620 regctl \
+            | sha256sum -c -
+          install -m 0755 regctl /usr/local/bin/regctl
+
       - name: Assemble the manifests
         run: |
           set -eu
           minor=$(cut -d. -f1-2 <<< "${VERSION}")
           sha="sha-${GITHUB_SHA::12}"
 
+          # The package page reads the index's annotations, not a per-arch
+          # image's labels, so every index carries the same six.
+          annotations=(
+            --annotation "org.opencontainers.image.description=${DESCRIPTION}"
+            --annotation "org.opencontainers.image.source=https://github.com/swizzin/containers"
+            --annotation "org.opencontainers.image.url=${PACKAGE_URL}"
+            --annotation "org.opencontainers.image.documentation=${DOCS_URL}"
+            --annotation "org.opencontainers.image.licenses=${LICENSES}"
+            --annotation "org.opencontainers.image.version=${VERSION}"
+          )
+
           assemble() {
             local name="$1" base="$2"
-            docker buildx imagetools create --tag "${IMAGE}:${name}" \
-              "${IMAGE}:${base}-amd64" "${IMAGE}:${base}-arm64"
+            regctl index create "${IMAGE}:${name}" "${annotations[@]}" \
+              --ref "${IMAGE}:${base}-amd64" --ref "${IMAGE}:${base}-arm64"
           }
 
           # A plan entry is <tag to create>:<per-arch base tag>. An app with one

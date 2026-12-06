@@ -8,7 +8,7 @@
 # `--all` as <before> makes every app a candidate.
 # One JSON object with two keys:
 #
-#   apps  [{app, version, variants}, ...]       one per changed app
+#   apps  [{app, version, description, licenses, variants}, ...]  one per changed app
 #   legs  [{app, version, variant, build_args, arch, platform, runs_on}, ...]
 #                                               two per app image
 #
@@ -50,11 +50,15 @@ for app in $("${repo_root}/hack/changed-apps.sh" "${before}" "${after}"); do
     fi
 
     version=$("${repo_root}/hack/app-version.sh" "${app}")
+    description=$("${repo_root}/hack/app-description.sh" "${app}")
+    licenses=$("${repo_root}/hack/app-licenses.sh" "${app}")
     variants=$("${repo_root}/hack/app-variants.sh" "${app}")
 
     if [[ -z ${variants} ]]; then
         jq -cn --arg app "${app}" --arg version "${version}" \
-            '{app: $app, version: $version, variants: []}' >>"${apps}"
+            --arg description "${description}" --arg licenses "${licenses}" \
+            '{app: $app, version: $version, description: $description,
+              licenses: $licenses, variants: []}' >>"${apps}"
         for arch in amd64 arm64; do
             case "${arch}" in
                 amd64) platform=linux/amd64; runs_on='["ubuntu-24.04"]' ;;
@@ -74,8 +78,10 @@ for app in $("${repo_root}/hack/changed-apps.sh" "${before}" "${after}"); do
            | {variant: .[0], build_args: .[1], default: (.[2] == "1")}]' \
         >"${apps}.variants"
     jq -cn --arg app "${app}" --arg version "${version}" \
+        --arg description "${description}" --arg licenses "${licenses}" \
         --slurpfile variants "${apps}.variants" \
-        '{app: $app, version: $version, variants: $variants[0]}' >>"${apps}"
+        '{app: $app, version: $version, description: $description,
+          licenses: $licenses, variants: $variants[0]}' >>"${apps}"
 
     while IFS=$'\t' read -r variant build_args _; do
         for arch in amd64 arm64; do

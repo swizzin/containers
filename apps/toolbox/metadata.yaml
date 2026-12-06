@@ -3,5 +3,5 @@
 # set does. Renovate bumps the tools' own pins in the Dockerfile, and a rebuild
 # of a changed Dockerfile is what publishes it.
 name: toolbox
-description: Command-line tools for a seedbox shell: torrents, media, archives, transfer, inspection
+description: "Seedbox command-line tools at a shell: mkbrr, rtcontrol, ffmpeg, mkvtoolnix, par2, rclone, unrar and the usual inspection tools. Tags: <version> (1.0.0), <minor> (1.0), latest, sha-<12>; per-arch <version>-amd64 and -arm64 are manifest inputs. No variants; pin by digest."
 version: "1.0.0"

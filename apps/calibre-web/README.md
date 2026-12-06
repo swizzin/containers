@@ -8,16 +8,19 @@ and nothing else.
 
 ## Tags
 
-| tag | what it is |
-|---|---|
-| `0.6.27` | moving: the latest build of this Calibre-Web release |
-| `0.6` | moving: the latest build of this minor, patch releases included |
-| `latest` | rolling: the latest build, any release |
-| `sha-<12>` | immutable: this commit's build, a multi-arch manifest (amd64 + arm64) |
+| tag pattern | example | moves? | what it is |
+|---|---|---|---|
+| `<version>` | `0.6.27` | yes, every build of this release | the versioned tag |
+| `<minor>` | `0.6` | yes, every build of this minor | patch releases and rebuilds included |
+| `latest` | `latest` | yes, every build | the latest release |
+| `sha-<12>` | `sha-0123456789ab` | no, immutable | this commit's multi-arch manifest |
+| `<version>-<arch>` | `0.6.27-amd64` | yes | a manifest input, not for pinning |
 
-The per-arch images are `<version>-amd64` and `<version>-arm64`, the manifest's
-inputs and not for pinning. Pull the app with
-`docker pull ghcr.io/swizzin/calibre-web:0.6.27`.
+No variants: one image carries every tag. Pin by digest (`@sha256:…`) when the
+image itself has to stay put; a moving tag is re-pointed by the next build. To
+ride patch releases, follow `<minor>`.
+
+Pull the app with `docker pull ghcr.io/swizzin/calibre-web:0.6.27`.
 
 ## Running it
 

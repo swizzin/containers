@@ -7,17 +7,18 @@ no daemon and no configuration file the image needs.
 
 ## Tags
 
-| tag | what it is |
-|---|---|
-| `1.0.0` | moving: the latest build of this tool set |
-| `1.0` | moving: the latest build of this minor, patch releases included |
-| `latest` | rolling: the latest build |
-| `sha-<12>` | immutable: this commit's build, a multi-arch manifest (amd64 + arm64) |
+| tag pattern | example | moves? | what it is |
+|---|---|---|---|
+| `<version>` | `1.0.0` | yes, every build of this tool set | the versioned tag |
+| `<minor>` | `1.0` | yes, every build of this minor | patch releases and rebuilds included |
+| `latest` | `latest` | yes, every build | the latest tool set |
+| `sha-<12>` | `sha-0123456789ab` | no, immutable | this commit's multi-arch manifest |
+| `<version>-<arch>` | `1.0.0-amd64` | yes | a manifest input, not for pinning |
 
-The per-arch images are `<version>-amd64` and `<version>-arm64`, the manifest's
-inputs and not for pinning. The version is the image's own: the tool set is what
-a release is, so it moves by hand when the set does, while Renovate moves each
-tool's own pin.
+No variants: one image carries every tag. The version is the image's own: the
+tool set is what a release is, so it moves by hand when the set does, while
+Renovate moves each tool's own pin. Pin by digest (`@sha256:…`) when the image
+itself has to stay put; to ride patch releases, follow `<minor>`.
 
 ## Running it
 
