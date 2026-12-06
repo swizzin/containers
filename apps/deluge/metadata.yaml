@@ -2,7 +2,7 @@
 # Renovate bumps (a custom manager in .github/renovate.json), and the value the
 # generic workflows hand to the image as APP_VERSION.
 name: deluge
-description: Headless BitTorrent daemon and web UI
+description: "Deluge 2.2.0 headless: the BitTorrent daemon and its web UI in one image. Tags: <version> (2.2.0), <minor> (2.2), latest, sha-<12>, each also with -lt2.1.3 or -lt1.2.20; the plain tags are libtorrent 2.1.3. Variants: -lt2.1.3 (default) and -lt1.2.20; pin by digest."
 upstream: https://github.com/deluge-torrent/deluge
 version: "2.2.0"
 
