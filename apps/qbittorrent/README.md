@@ -1,56 +1,36 @@
 # qBittorrent
 
-A container image of qBittorrent, built from source, in two libtorrent lines
-side by side: **qBittorrent 5.3.1** on **libtorrent 1.2.20** and on
-**libtorrent 2.1.3**, both statically linked against musl.
-
-Each line is built in two compiled libtorrent profiles — the **default** (safe on
-the smallest box; `PROFILE=base` to the build) and **`10g`** (tuned for a 10 Gbit
-seedbox) — across two targets: **amd64** (baseline `x86-64-v2` or `znver3`) and
-**arm64** (`aarch64`), each built natively on its own architecture. Each line
-also has its own compiled-defaults patch pair, because a 1.2 patch does not apply
-to 2.x. Every image links **mimalloc** v3.7.1 statically as a drop-in
-replacement for musl's malloc, on both lines, both profiles and both targets.
-
-It is a drop-in replacement for a `qbittorrent-nox` container: same binary
-name, same `/config` layout, same environment variables, and it runs unprivileged
-with a read-only root filesystem.
+qBittorrent 5.3.1 built from source on libtorrent 1.2.20 and 2.1.3, statically
+linked against musl. It is a drop-in replacement for a `qbittorrent-nox`
+container: same binary name, same `/config` layout, same environment variables.
 
 ## Tags
 
-If you just want qBittorrent, pull `latest`, or `lt1.2` to say which
-libtorrent you want:
+| tag pattern | example | moves? | what it is |
+|---|---|---|---|
+| `latest` | `latest` | yes, every build of the default variant | the default profile on the default libtorrent line (today `lt1.2`) |
+| `<variant>` | `lt1.2-10g` | yes, every build of that variant | the latest build of that variant, whatever qBittorrent it carries |
+| `<qbt>-<variant>` | `5.3.1-lt1.2-10g` | yes, every build of that variant on that release | the versioned tag |
+| `<qbt minor>-<variant>` | `5.3-lt1.2-10g` | yes, every build of that variant on that minor | the minor tag, patch releases included |
+| `sha-<12>-<variant>` | `sha-0123456789ab-lt1.2-10g` | no, immutable | this commit's variant, a multi-arch manifest |
+| `sha-<12>-<variant>-<arch>` | `sha-0123456789ab-lt2.1-amd64` | no, immutable | one architecture of it, a single image |
+
+### Variants
+
+| variant | suffix | what differs | when to pick it |
+|---|---|---|---|
+| `lt1.2` | `-lt1.2` (and `latest` today) | libtorrent 1.2.20, default profile, baseline CPU, multi-arch manifest | the smallest box, on the line qBittorrent's 10g images started on |
+| `lt1.2-10g` | `-lt1.2-10g` | libtorrent 1.2.20, `10g` profile, baseline CPU, multi-arch manifest | a 10 Gbit box on the 1.2 line |
+| `lt1.2-10g-znver3` | `-lt1.2-10g-znver3` | libtorrent 1.2.20, `10g` profile, `znver3` amd64, single image | AMD Zen 3 or newer, on the 1.2 line |
+| `lt2.1` | `-lt2.1` | libtorrent 2.1.3, default profile, baseline CPU, multi-arch manifest | the smallest box, on the current libtorrent line |
+| `lt2.1-10g` | `-lt2.1-10g` | libtorrent 2.1.3, `10g` profile, baseline CPU, multi-arch manifest | a 10 Gbit box on the 2.1 line |
+| `lt2.1-10g-znver3` | `-lt2.1-10g-znver3` | libtorrent 2.1.3, `10g` profile, `znver3` amd64, single image | AMD Zen 3 or newer, on the 2.1 line |
+
+Pin by digest when the image itself has to stay the same:
 
 ```sh
-docker pull ghcr.io/swizzin/qbittorrent:latest
+docker pull ghcr.io/swizzin/qbittorrent@sha256:<digest>
 ```
-
-Every tag is a **variant** name, with something in front of it or nothing. A
-variant is the libtorrent line and the build axes:
-`lt<line>[-10g][-znver3]`, for example `lt1.2`, `lt1.2-10g` or
-`lt2.1-10g-znver3`. The line is libtorrent's major.minor (`1.2`, `2.1`), never
-its patch release, and the default profile has no name in any tag. The allocator
-is not in a tag either: every image links mimalloc.
-
-| tag | example | what it is |
-|---|---|---|
-| `latest` | `latest` | rolling: the default profile on the default libtorrent line (today `lt1.2`) |
-| `<variant>` | `lt1.2-10g` | rolling: the latest build of that variant, whatever qBittorrent it carries |
-| `<qbt>-<variant>` | `5.3.1-lt1.2-10g` | moving: the latest build of that variant on that qBittorrent release |
-| `<qbt minor>-<variant>` | `5.3-lt1.2-10g` | moving: the latest build of that variant on that qBittorrent minor |
-| `sha-<12>-<variant>` | `sha-<12>-lt1.2-10g` | immutable: that variant as built from one commit (a multi-arch manifest) |
-| `sha-<12>-<variant>-<arch>` | `sha-<12>-lt2.1-amd64` | immutable: one architecture of it, a single image |
-
-The variants built today:
-
-| variant | what it is |
-|---|---|
-| `lt1.2` | libtorrent 1.2, default profile, baseline CPU: multi-arch **manifest** (amd64 + arm64) |
-| `lt1.2-10g` | 1.2, `10g` profile, baseline CPU: multi-arch **manifest** (amd64 + arm64) |
-| `lt1.2-10g-znver3` | 1.2, `10g` profile, `znver3` amd64: single image |
-| `lt2.1` | libtorrent 2.1, default profile, baseline CPU: multi-arch **manifest** (amd64 + arm64) |
-| `lt2.1-10g` | 2.1, `10g` profile, baseline CPU: multi-arch **manifest** (amd64 + arm64) |
-| `lt2.1-10g-znver3` | 2.1, `10g` profile, `znver3` amd64: single image |
 
 A moving or rolling tag is re-pointed at every new build of its variant: a new
 qBittorrent moves the rolling tag to a new `<qbt>-` tag, and a libtorrent patch
@@ -63,13 +43,12 @@ moving tag, so pin its digest if the image itself has to stay put. This
 repository builds one qBittorrent release at a time, so a minor's tag takes
 rebuilds only while that minor is current: once the next minor ships, the old
 minor's tag stays on its last build, as a versioned tag does once its release
-is replaced. The exact
-versions an image was built from are in `/app/BUILD-INFO` and its
-`org.opencontainers.image.description` label. `latest` changes libtorrent line
-only with a new qBittorrent minor release, and only on purpose. An immutable
-tag is never re-pushed: the jobs refuse to overwrite one, so `sha-…` always
-means the same image. Each commit builds one release per line, so the line is
-enough to keep every leg's immutable name distinct.
+is replaced. The exact versions an image was built from are in `/app/BUILD-INFO`
+and its `org.opencontainers.image.description` label. `latest` changes
+libtorrent line only with a new qBittorrent minor release, and only on purpose.
+An immutable tag is never re-pushed: the jobs refuse to overwrite one, so
+`sha-…` always means the same image. Each commit builds one release per line, so
+the line is enough to keep every leg's immutable name distinct.
 
 A tag whose last element is an architecture (`-amd64`, `-arm64`) is a single
 image; a tag with no architecture is a multi-arch **manifest** (or, for a
@@ -85,59 +64,28 @@ The same goes for `lt1.2-10g-znver3-mimalloc`, the tag from when the allocator
 was a separate axis: the allocator is not in a tag, so `lt1.2-10g-znver3` is its
 successor.
 
-Pin by digest when the image itself has to stay the same:
+### CPU requirement
 
-```sh
-docker pull ghcr.io/swizzin/qbittorrent@sha256:<digest>
-```
-
-## CPU requirement
-
-- `lt1.2-10g-znver3` and `lt2.1-10g-znver3`:
-  compiled with `-march=znver3 -mtune=znver3` — AMD Zen 3 (Ryzen 5000, EPYC
-  7003) or newer (AVX2, BMI2, FMA, VAES, …). **On anything older the binary will
-  die with SIGILL.**
+- `lt1.2-10g-znver3` and `lt2.1-10g-znver3`: compiled with
+  `-march=znver3 -mtune=znver3` — AMD Zen 3 (Ryzen 5000, EPYC 7003) or newer
+  (AVX2, BMI2, FMA, VAES, …). **On anything older the binary will die with
+  SIGILL.**
 - `lt1.2` and `lt1.2-10g` (amd64), and `lt2.1` and `lt2.1-10g` (amd64), which
-  includes `latest`: compiled with `-march=x86-64-v2` (SSE4.2,
-  POPCNT, …), the baseline that runs on any x86-64 CPU from ~2009 on.
+  includes `latest`: compiled with `-march=x86-64-v2` (SSE4.2, POPCNT, …), the
+  baseline that runs on any x86-64 CPU from ~2009 on.
 - The arm64 images of both lines: compiled for the `armv8-a` baseline (any
   64-bit ARM server).
 
 `verify-binary.sh` asserts the exact architecture and `-march` of every build:
-the ELF machine and the recorded `.GCC.command.line` flags. A `znver3` build must
-also contain BMI2 and AVX instructions, which proves its flag took effect. An
-`x86-64-v2` build is checked by its flags instead: every recorded `-march` is
-`x86-64` or `x86-64-v2` and no switch enables an extension beyond it. Counting
-instructions can't prove a baseline, because OpenSSL's hand-written assembly
-carries BMI2 and AVX2 paths that it picks at run time, only on a CPU that has
-them.
+the ELF machine and the recorded `.GCC.command.line` flags (see
+[Verification](#verification)). A `znver3` build must also contain BMI2 and AVX
+instructions, which proves its flag took effect. An `x86-64-v2` build is checked
+by its flags instead: every recorded `-march` is `x86-64` or `x86-64-v2` and no
+switch enables an extension beyond it. Counting instructions cannot prove a
+baseline, because OpenSSL's hand-written assembly carries BMI2 and AVX2 paths
+that it picks at run time, only on a CPU that has them.
 
-## The build matrix
-
-| libtorrent | profile | CPU | arch | variant |
-|---|---|---|---|---|
-| 1.2.20 | base | baseline | amd64 | `lt1.2` |
-| 1.2.20 | base | baseline | arm64 | `lt1.2` |
-| 1.2.20 | 10g | baseline | amd64 | `lt1.2-10g` |
-| 1.2.20 | 10g | baseline | arm64 | `lt1.2-10g` |
-| 1.2.20 | 10g | znver3 | amd64 | `lt1.2-10g-znver3` |
-| 2.1.3 | base | baseline | amd64 | `lt2.1` |
-| 2.1.3 | base | baseline | arm64 | `lt2.1` |
-| 2.1.3 | 10g | baseline | amd64 | `lt2.1-10g` |
-| 2.1.3 | 10g | baseline | arm64 | `lt2.1-10g` |
-| 2.1.3 | 10g | znver3 | amd64 | `lt2.1-10g-znver3` |
-
-Every one of the ten legs links mimalloc; the profile changes two libtorrent
-defaults, never the allocator.
-
-The default and `10g` profiles differ only in two compile-only libtorrent defaults
-(`send_not_sent_low_watermark` and `max_peer_recv_buffer_size`); four other
-tunings are shared. The two libtorrent lines share that intent but each has its
-own patch pair, generated from its own tag. The runtime profiles
-(`light`/`1g`/`10g+`) are `qBittorrent.conf` presets, not image axes — they are
-not built as tags. See [patches/libtorrent/README.md](patches/libtorrent/README.md).
-
-## Runtime contract
+## Running it
 
 ```sh
 docker run -d \
@@ -156,9 +104,11 @@ docker run -d \
 | binary | `/app/qbittorrent-nox` (root-owned, 0755) |
 | config | `/config/qBittorrent/qBittorrent.conf` |
 | `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` | `/config` |
-| user | `65534:65534` |
+| user | `65534:65534`; any uid:gid works |
 | workdir / volume | `/config` |
 | exposed port | `8080` |
+| health URL | `GET /` → `200` once the WebUI is up |
+| path prefix | `WebUI\RootFolder` in `qBittorrent.conf`; forward the prefix unchanged |
 | entrypoint | `/usr/bin/catatonit -- /entrypoint.sh` |
 
 `QBT_CONFIRM_LEGAL_NOTICE=1` is set so a fresh container starts without the
@@ -168,18 +118,20 @@ Ports are **not** baked into the image: qBittorrent reads `QBT_WEBUI_PORT` and
 `QBT_TORRENTING_PORT` (any command-line option `--foo-bar` has an environment
 variable `QBT_FOO_BAR`) and the entrypoint does not override them.
 
-The entrypoint only prepares `/config/qBittorrent`: it creates `logs/`, points
+### Paths written
+
+The entrypoint prepares `/config/qBittorrent`: it creates `logs/`, points
 `logs/qbittorrent.log` at the container's stdout if that path is free, removes a
-lockfile left behind by a killed container, then `exec`s the binary. No
-`qBittorrent.conf` is baked into the image and no authentication bypass
-(`AuthSubnetWhitelist`, `LocalHostAuth=false`) is configured — provisioning the
+lockfile left behind by a killed container, then `exec`s the binary. Nothing is
+written outside `/config` and `/tmp`, which is why `--read-only` and any
+non-root uid work. Because the binary is static, the image needs no libc, no
+Python and no shell tooling at runtime.
+
+No `qBittorrent.conf` is baked into the image and no authentication bypass
+(`AuthSubnetWhitelist`, `LocalHostAuth=false`) is configured: provisioning the
 first-run configuration is the deploying tool's job.
 
-Because the binary is static, the image needs no libc, no Python and no shell
-tooling at runtime; with `/config` and `/tmp` writable it runs with
-`--read-only` and any non-root uid.
-
-## What is in the image
+### What is in the image
 
 - `qbittorrent-nox` 5.3.1, static, stripped, built on libtorrent 1.2.20 or
   2.1.3 (the image's tag and `BUILD-INFO` say which)
@@ -195,7 +147,60 @@ tooling at runtime; with `/config` and `/tmp` writable it runs with
 the CPU target, the profile, the architecture, the allocator, the sha256 of the
 build script and the sha256 of the patch the image was built with.
 
-## Patches
+## Configuration
+
+qBittorrent's settings live in `/config/qBittorrent/qBittorrent.conf`, which
+qBittorrent creates on first run; the image ships none. The deploying tool
+writes the first-run file, including `WebUI\Password_ha1` and the data paths.
+
+The WebUI's port and interface come from `QBT_WEBUI_PORT` and the `WebUI\`
+settings; the peer port from `QBT_TORRENTING_PORT` and `Session\Port`.
+`WebUI\RootFolder` places the WebUI under a path prefix, forwarded unchanged by
+the proxy. `qbt-unpack` is opt-in: point *Run external program on torrent
+completion* at it, as above.
+
+## Design notes
+
+### The build matrix
+
+| libtorrent | profile | CPU | arch | variant |
+|---|---|---|---|---|
+| 1.2.20 | base | baseline | amd64 | `lt1.2` |
+| 1.2.20 | base | baseline | arm64 | `lt1.2` |
+| 1.2.20 | 10g | baseline | amd64 | `lt1.2-10g` |
+| 1.2.20 | 10g | baseline | arm64 | `lt1.2-10g` |
+| 1.2.20 | 10g | znver3 | amd64 | `lt1.2-10g-znver3` |
+| 2.1.3 | base | baseline | amd64 | `lt2.1` |
+| 2.1.3 | base | baseline | arm64 | `lt2.1` |
+| 2.1.3 | 10g | baseline | amd64 | `lt2.1-10g` |
+| 2.1.3 | 10g | baseline | arm64 | `lt2.1-10g` |
+| 2.1.3 | 10g | znver3 | amd64 | `lt2.1-10g-znver3` |
+
+Every one of the ten legs links mimalloc; the profile changes two libtorrent
+defaults, never the allocator.
+
+The default and `10g` profiles differ only in two compile-only libtorrent
+defaults (`send_not_sent_low_watermark` and `max_peer_recv_buffer_size`); four
+other tunings are shared. The two libtorrent lines share that intent but each
+has its own patch pair, generated from its own tag. The runtime profiles
+(`light`/`1g`/`10g+`) are `qBittorrent.conf` presets, not image axes — they are
+not built as tags. See [patches/libtorrent/README.md](patches/libtorrent/README.md).
+
+### Native builds
+
+Every build compiles natively for its target: the build stage runs on the target
+platform, so an amd64 image is compiled by an amd64 toolchain and an arm64 image
+by an arm64 one. Building arm64 on an amd64 host works only with qemu binfmt
+registered, and then the whole compile runs emulated (hours). CI builds every
+leg on a runner of the leg's architecture.
+
+The defaults are the safe build on purpose: `base` and `x86-64-v2`, so a bare
+`docker build apps/qbittorrent` is an image that runs on any x86-64 CPU from
+~2009 on, on the default libtorrent line. The `10g` profile and the `znver3`
+target are opt-ins, because each of them is wrong for a box that did not ask
+for it.
+
+### Patches
 
 Each libtorrent line has its own compiled-defaults patch pair, generated from
 that line's tag:
@@ -221,7 +226,7 @@ comment-only file in that module's patch directory, which makes the script take
 its local (empty) patch path instead. The build asserts that exactly one patch
 was applied and that the qBittorrent tree is still the pristine tag.
 
-## Allocator
+### Allocator
 
 Every image links [mimalloc](https://github.com/microsoft/mimalloc) **v3.7.1**,
 on both libtorrent lines, both profiles and both targets. It is not a build arg
@@ -254,110 +259,7 @@ is compiled with the same per-target flags as everything else:
 axis), plus `mimalloc_tag`, `mimalloc_sha256`, `mimalloc_stats` and
 `mimalloc_profile`.
 
-## Updating
-
-qBittorrent: change `QBT_VERSION` at the top of the Dockerfile (for example
-`5.3.1`) and push. That is the whole change. The image tag, the OCI labels,
-`BUILD-INFO` and both check scripts read the version from the Dockerfile through
-`hack/versions.sh`, and there are no per-version qBittorrent patch files.
-
-libtorrent: each line is pinned separately. To move a line, change its
-`LT_VERSION` — for the 1.2 line that is `1.2.20`, for the 2.1 line `2.1.3` —
-and run `apps/qbittorrent/hack/lt-patches.sh <version>`, which regenerates that line's
-`patches/libtorrent/<version>/patch` and `base.patch` from the new tag's
-`src/settings_pack.cpp` and proves both apply (see
-[patches/libtorrent/README.md](patches/libtorrent/README.md)) before anything is
-committed. Adding a third line means its patch pair plus a value in the
-`LT_VERSION` case in the Dockerfile and a matrix entry in `qbittorrent-build.yml`;
-`hack/versions.sh` accepts a line only when its patch pair is present, so a tag
-can never name a libtorrent the build has no defaults for. OpenSSL: change
-`OPENSSL_TAG` (it is shared by both lines). mimalloc: change `MIMALLOC_TAG` and
-`MIMALLOC_SHA256` together, and re-read its CMake defaults (above). Qt and
-Boost: Qt comes from the pinned build script, which takes Qt 6.x, so a 2.1
-image's Qt is whatever the pinned script resolves that day; Boost is pinned per
-line (`BOOST_TAG_LT1_2`, `BOOST_TAG_LT2_1`) instead, because the script's own
-default for 2.x is "the newest release", which would let two builds of one
-commit link different Boost releases. Moving to a newer build script means
-updating its commit and sha256 together, for both lines.
-
-## Building locally
-
-Requirements: docker with buildx, ~20 GiB of free disk. Every build compiles
-natively for its target: build amd64 images on an amd64 host and arm64 images on
-an arm64 host, and nothing is emulated. Building arm64 on an amd64 host works
-only with qemu binfmt registered, and then the whole compile runs emulated
-(hours).
-
-```sh
-# the defaults, and the safe build: base profile, baseline CPU, the
-# Dockerfile's libtorrent line. Nothing has to be passed.
-docker buildx build --load --platform linux/amd64 \
-  -t qbittorrent:5.3.1-lt1.2 apps/qbittorrent
-
-# spelled out, with the same result
-docker buildx build --load --platform linux/amd64 \
-  --build-arg PROFILE=base --build-arg MARCH=x86-64-v2 \
-  -t qbittorrent:5.3.1-lt1.2 \
-  apps/qbittorrent
-
-# 10g profile, baseline amd64
-docker buildx build --load --platform linux/amd64 \
-  --build-arg PROFILE=10g --build-arg MARCH=x86-64-v2 \
-  -t qbittorrent:5.3.1-lt1.2-10g \
-  apps/qbittorrent
-
-# 10g profile, znver3 amd64
-docker buildx build --load --platform linux/amd64 \
-  --build-arg PROFILE=10g --build-arg MARCH=znver3 \
-  -t qbittorrent:5.3.1-lt1.2-10g-znver3 \
-  apps/qbittorrent
-
-# the same on libtorrent 2.1.3: the line is LT_VERSION, everything else matches
-docker buildx build --load --platform linux/amd64 \
-  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=base \
-  --build-arg MARCH=x86-64-v2 \
-  -t qbittorrent:5.3.1-lt2.1 \
-  apps/qbittorrent
-docker buildx build --load --platform linux/amd64 \
-  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=10g --build-arg MARCH=znver3 \
-  -t qbittorrent:5.3.1-lt2.1-10g-znver3 \
-  apps/qbittorrent
-
-# arm64 (on an arm64 host)
-docker buildx build --load --platform linux/arm64 \
-  --build-arg PROFILE=base \
-  -t qbittorrent:5.3.1-lt1.2-arm64 \
-  apps/qbittorrent
-```
-
-The allocator is not an argument: every build links mimalloc. The defaults are
-the safe build on purpose: `base` and `x86-64-v2`, so a bare `docker build
-apps/qbittorrent` is an image that runs on any x86-64 CPU from ~2009 on, on the
-default libtorrent line. The `10g` profile and the `znver3` target are opt-ins,
-because each of them is wrong for a box that did not ask for it.
-
-The build is done by [userdocs/qbittorrent-nox-static](https://github.com/userdocs/qbittorrent-nox-static)
-pinned to commit `66a0aa3fd2044dcd2a327670aba35779b0957e34`, and the script
-itself is pinned by sha256 in the `ADD --checksum` line. Everything else is
-pinned too: qBittorrent `release-5.3.1`, the libtorrent line (`-lt v<LT_VERSION>`,
-`v1.2.20` by default), OpenSSL `openssl-3.5.9` (the 3.5 LTS line: Boost's asio
-TLS hostname verification does not compile against the opaque `ASN1_STRING` of
-OpenSSL 4.x, and the script would otherwise take 4.x), libiconv 1.18 by sha256
-(only the 1.2 line uses it), and Alpine 3.24 by digest (a multi-arch index, so
-the same pin resolves amd64 and arm64). Patches are copied into the script's
-patch tree before the build, so the compile step needs no network access for
-patches.
-
-About 10–15 minutes on a 24-thread Zen 3 host. `--build-arg BUILD_JOBS=`
-controls parallelism; the default is 16 to stay inside 32 GiB of RAM.
-
-The Dockerfile fails the build if the libtorrent patch did not apply, if the
-qBittorrent tree was patched, if the patched source is not the source that was
-compiled, or if the compiler was not invoked with the target `-march`. Patch
-application is not otherwise fatal in the upstream script, so this check is the
-real gate.
-
-## Verifying
+### Verification
 
 ```sh
 apps/qbittorrent/hack/verify-binary.sh qbittorrent:5.3.1-lt1.2
@@ -425,7 +327,7 @@ Verify the digest, not the moving tag: the signature is a claim about an image,
 and the moving tags are re-pointed on the next push while the digest keeps
 naming the same bytes.
 
-## CI
+### CI
 
 `.github/workflows/qbittorrent-build.yml` builds and verifies on every push to
 `main` and on `workflow_dispatch`, and pushes to `ghcr.io/swizzin/qbittorrent`
@@ -465,12 +367,136 @@ missing.
 `.github/workflows/pull-request.yml` is the pull-request check, and it never
 runs on the self-hosted runner: `pull_request` (never `pull_request_target`),
 `contents: read`, no secrets, nothing built and nothing pushed. It runs
-actionlint, shellcheck over `hack/*.sh`, `entrypoint.sh` and `qbt-unpack`,
-hadolint over the Dockerfile, and the axis and tag scheme `hack/versions.sh`
-derives. Everything else has to be checked against a built image, so
-`verify-binary.sh` and `smoke.sh` run on `main` only.
+actionlint, shellcheck over `hack/*.sh`, `conf/entrypoint.sh` and
+`conf/qbt-unpack`, hadolint over the Dockerfile, and the axis and tag scheme
+`hack/versions.sh` derives. Everything else has to be checked against a built
+image, so `verify-binary.sh` and `smoke.sh` run on `main` only.
 
-## Licences
+`/app/BUILD-INFO` is written from the build itself, and the build's output goes
+to a file rather than to the build log: buildx clips its own log at 2 MiB, which
+would hide the compiler error that actually failed.
+
+## Pins and updating
+
+| pin | where | who bumps it |
+|---|---|---|
+| qBittorrent 5.3.1 | `QBT_VERSION` | by hand |
+| libtorrent 1.2.20, 2.1.3 | `LT_VERSION` and each line's patch pair | Renovate moves the default and the matrix; the patch pair is regenerated by hand |
+| OpenSSL `openssl-3.5.9` | `OPENSSL_TAG` | Renovate |
+| Boost 1.86.0 / 1.92.0 | `BOOST_TAG_LT1_2`, `BOOST_TAG_LT2_1` | Renovate |
+| mimalloc v3.7.1 | `MIMALLOC_TAG` + `MIMALLOC_SHA256` | Renovate moves the tag; the checksum is replaced by hand |
+| the build script | commit in `QBT_STATIC_SCRIPT_URL` + `QBT_STATIC_SCRIPT_SHA256` | by hand, both together |
+| libiconv 1.18 | `ICONV_VERSION` + `ICONV_SHA256` | by hand, both together |
+| Alpine 3.24, unrar | `ALPINE_IMAGE`, `UNRAR_IMAGE` by digest | Renovate |
+| Alpine packages, Qt | resolved by apk and by the build script | nobody: the image digest records the set |
+
+qBittorrent: change `QBT_VERSION` at the top of the Dockerfile (for example
+`5.3.1`) and push. That is the whole change. The image tag, the OCI labels,
+`BUILD-INFO` and both check scripts read the version from the Dockerfile through
+`hack/versions.sh`, and there are no per-version qBittorrent patch files.
+
+libtorrent: each line is pinned separately. To move a line, change its
+`LT_VERSION` — for the 1.2 line that is `1.2.20`, for the 2.1 line `2.1.3` —
+and run `apps/qbittorrent/hack/lt-patches.sh <version>`, which regenerates that line's
+`patches/libtorrent/<version>/patch` and `base.patch` from the new tag's
+`src/settings_pack.cpp` and proves both apply (see
+[patches/libtorrent/README.md](patches/libtorrent/README.md)) before anything is
+committed. Adding a third line means its patch pair plus a value in the
+`LT_VERSION` case in the Dockerfile and a matrix entry in `qbittorrent-build.yml`;
+`hack/versions.sh` accepts a line only when its patch pair is present, so a tag
+can never name a libtorrent the build has no defaults for. OpenSSL: change
+`OPENSSL_TAG` (it is shared by both lines). mimalloc: change `MIMALLOC_TAG` and
+`MIMALLOC_SHA256` together, and re-read its CMake defaults (above). Qt and
+Boost: Qt comes from the pinned build script, which takes Qt 6.x, so a 2.1
+image's Qt is whatever the pinned script resolves that day; Boost is pinned per
+line (`BOOST_TAG_LT1_2`, `BOOST_TAG_LT2_1`) instead, because the script's own
+default for 2.x is "the newest release", which would let two builds of one
+commit link different Boost releases. Moving to a newer build script means
+updating its commit and sha256 together, for both lines.
+
+### Building locally
+
+Requirements: docker with buildx, ~20 GiB of free disk. Every build compiles
+natively for its target: build amd64 images on an amd64 host and arm64 images on
+an arm64 host, and nothing is emulated.
+
+```sh
+# the defaults, and the safe build: base profile, baseline CPU, the
+# Dockerfile's libtorrent line. Nothing has to be passed.
+docker buildx build --load --platform linux/amd64 \
+  -t qbittorrent:5.3.1-lt1.2 apps/qbittorrent
+
+# spelled out, with the same result
+docker buildx build --load --platform linux/amd64 \
+  --build-arg PROFILE=base --build-arg MARCH=x86-64-v2 \
+  -t qbittorrent:5.3.1-lt1.2 \
+  apps/qbittorrent
+
+# 10g profile, baseline amd64
+docker buildx build --load --platform linux/amd64 \
+  --build-arg PROFILE=10g --build-arg MARCH=x86-64-v2 \
+  -t qbittorrent:5.3.1-lt1.2-10g \
+  apps/qbittorrent
+
+# 10g profile, znver3 amd64
+docker buildx build --load --platform linux/amd64 \
+  --build-arg PROFILE=10g --build-arg MARCH=znver3 \
+  -t qbittorrent:5.3.1-lt1.2-10g-znver3 \
+  apps/qbittorrent
+
+# the same on libtorrent 2.1.3: the line is LT_VERSION, everything else matches
+docker buildx build --load --platform linux/amd64 \
+  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=base \
+  --build-arg MARCH=x86-64-v2 \
+  -t qbittorrent:5.3.1-lt2.1 \
+  apps/qbittorrent
+docker buildx build --load --platform linux/amd64 \
+  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=10g --build-arg MARCH=znver3 \
+  -t qbittorrent:5.3.1-lt2.1-10g-znver3 \
+  apps/qbittorrent
+
+# arm64 (on an arm64 host)
+docker buildx build --load --platform linux/arm64 \
+  --build-arg PROFILE=base \
+  -t qbittorrent:5.3.1-lt1.2-arm64 \
+  apps/qbittorrent
+```
+
+The allocator is not an argument: every build links mimalloc. The build is done
+by [userdocs/qbittorrent-nox-static](https://github.com/userdocs/qbittorrent-nox-static)
+pinned to commit `66a0aa3fd2044dcd2a327670aba35779b0957e34`, and the script
+itself is pinned by sha256 in the `ADD --checksum` line. Everything else is
+pinned too: qBittorrent `release-5.3.1`, the libtorrent line (`-lt v<LT_VERSION>`,
+`v1.2.20` by default), OpenSSL `openssl-3.5.9` (the 3.5 LTS line: Boost's asio
+TLS hostname verification does not compile against the opaque `ASN1_STRING` of
+OpenSSL 4.x, and the script would otherwise take 4.x), libiconv 1.18 by sha256
+(only the 1.2 line uses it), and Alpine 3.24 by digest (a multi-arch index, so
+the same pin resolves amd64 and arm64). Patches are copied into the script's
+patch tree before the build, so the compile step needs no network access for
+patches.
+
+About 10–15 minutes on a 24-thread Zen 3 host. `--build-arg BUILD_JOBS=`
+controls parallelism; the default is 16 to stay inside 32 GiB of RAM.
+
+The Dockerfile fails the build if the libtorrent patch did not apply, if the
+qBittorrent tree was patched, if the patched source is not the source that was
+compiled, or if the compiler was not invoked with the target `-march`. Patch
+application is not otherwise fatal in the upstream script, so this check is the
+real gate. The build keeps its extracted sources and CMake trees (`-n`) so those
+assertions can read them.
+
+## Third-party and licences
+
+| component | licence | where it comes from |
+|---|---|---|
+| qBittorrent | GPL-3.0-or-later as a binary (GPL-2.0-or-later source) | the `release-5.3.1` tag |
+| libtorrent | BSD-3-Clause | the `v1.2.20` or `v2.1.3` tag |
+| OpenSSL | Apache-2.0 | `openssl-3.5.9` |
+| Boost | BSL-1.0 | the pinned Boost tags |
+| Qt | LGPL-3.0 / GPL | the pinned build script |
+| mimalloc | MIT | `v3.7.1` |
+| unrar | RARLAB freeware (`LicenseRef-UnRAR`) | `ghcr.io/linuxserver/unrar` |
+| Alpine packages | each package's own | the pinned Alpine branch |
 
 **This repository** — the Dockerfile, the CI, the scripts and the libtorrent
 patches — is Apache-2.0 (see `LICENSE`). That choice is deliberate: a patch or a
@@ -509,8 +535,6 @@ than approximately.
 
 Redistributing the image is redistributing qBittorrent's binary: keep the
 notice, and be able to point at that source.
-
-## Credits
 
 The build itself is [userdocs/qbittorrent-nox-static](https://github.com/userdocs/qbittorrent-nox-static),
 which does the heavy lifting: musl toolchain, static Qt, Boost, OpenSSL and
