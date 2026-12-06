@@ -106,7 +106,23 @@ jobs:
           done
           docker buildx build "${args[@]}" --tag "${IMAGE}:${TAG}" "apps/${{ inputs.app }}"
 
+      # The rutorrent image's test drives the rtorrent image as the pod's
+      # daemon, and that image is built from this same checkout rather than
+      # pulled: a release is published only after this pull request merges.
+      - name: Build the rtorrent image the test runs
+        if: inputs.app == 'rutorrent'
+        run: |
+          set -euo pipefail
+          docker buildx build --load --platform "${{ inputs.platform }}" \
+            --progress=plain \
+            --build-arg "APP_VERSION=$(hack/app-version.sh rtorrent)" \
+            --tag ghcr.io/swizzin/rtorrent:test apps/rtorrent
+
       - name: Test
+        env:
+          # apps/rutorrent's test runs the daemon image as the pod's other
+          # container; a released image exists only after main publishes it.
+          RTORRENT_IMAGE: ${{ inputs.app == 'rutorrent' && 'ghcr.io/swizzin/rtorrent:test' || '' }}
         run: "apps/${{ inputs.app }}/test.sh \"${IMAGE}:${TAG}\""
 
       - name: Log in to GHCR

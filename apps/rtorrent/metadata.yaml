@@ -1,20 +1,8 @@
-# rTorrent with ruTorrent, built by .github/workflows/apps.yml. The version is
-# the ruTorrent release, the one Renovate bumps (a custom manager in
-# .github/renovate.json) and the value the generic workflows hand to the image
-# as APP_VERSION. rTorrent's own release pair is pinned in the Dockerfile and
-# bumped by its own manager.
+# rTorrent, built by .github/workflows/apps.yml. The version is the rTorrent
+# release, which is also the libtorrent pair's version; it is the value a custom
+# manager in .github/renovate.json bumps and the one the workflows pass to the
+# image as APP_VERSION.
 name: rtorrent
-description: rTorrent and ruTorrent, the BitTorrent daemon and its web UI
-upstream: https://github.com/Novik/ruTorrent
-version: "5.3.28"
-
-# Two images from one Dockerfile. `slim` is the default and is also published
-# under the plain <version>, <version minor>, latest and sha-<12> tags; `full`
-# adds ffmpeg and sox for the screenshots and spectrogram plugins. The variant
-# suffix is the image tag's.
-variants:
-  - tag: slim
-    default: true
-    build_args: "IMAGE_VARIANT=slim"
-  - tag: full
-    build_args: "IMAGE_VARIANT=full"
+description: rTorrent 0.16.29 on rakshasa libtorrent 0.16.29, headless under tini, with the PHP CLI its ruTorrent-side event handlers run. Tags: 0.16.29 (e.g. 0.16.29), 0.16, latest, sha-<12>; pin by digest. No variants.
+upstream: https://github.com/rakshasa/rtorrent
+version: "0.16.29"

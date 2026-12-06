@@ -1,0 +1,14 @@
+--- a/plugins/_task/task.php
++++ b/plugins/_task/task.php
+@@ -58,8 +58,8 @@
+     public function start($commands, $flags = self::FLG_DEFAULT)
+     {
+-        if (!rTorrentSettings::get()->linkExist) {
+-            $flags |= self::FLG_RUN_AS_WEB;
+-        }
++        // The deployment runs the task tools in the web container, so a task
++        // always runs there and never through rTorrent's execute.
++        $flags |= self::FLG_RUN_AS_WEB;
+         if (count($commands)) {
+             $dir = $this->makeDirectory();
+             if (($sh = fopen($dir . "/start.sh", "w")) !== false) {
