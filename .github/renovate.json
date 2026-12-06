@@ -232,8 +232,7 @@
       "depNameTemplate": "rakshasa/rtorrent",
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v(?<version>.*)$",
-      "versioningTemplate": "semver",
-      "groupName": "rtorrent and ruTorrent"
+      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
@@ -316,8 +315,7 @@
       "depNameTemplate": "Novik/ruTorrent",
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v(?<version>.*)$",
-      "versioningTemplate": "semver",
-      "groupName": "rtorrent and ruTorrent"
+      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
@@ -344,8 +342,7 @@
       "depNameTemplate": "dracula/rutorrent",
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v?(?<version>.*)$",
-      "versioningTemplate": "semver",
-      "groupName": "rtorrent themes and plugins"
+      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
@@ -358,8 +355,7 @@
       "depNameTemplate": "blu3bird23/ruTorrent-ModernUI",
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v?(?<version>.*)$",
-      "versioningTemplate": "semver",
-      "groupName": "rtorrent themes and plugins"
+      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
@@ -372,8 +368,7 @@
       "depNameTemplate": "sheriffmarley/ruTorrent-Material3",
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v?(?<version>.*)$",
-      "versioningTemplate": "semver",
-      "groupName": "rtorrent themes and plugins"
+      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
@@ -386,8 +381,7 @@
       "depNameTemplate": "QuickBox/club-QuickBox",
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v?(?<version>.*)$",
-      "versioningTemplate": "semver",
-      "groupName": "rtorrent themes and plugins"
+      "versioningTemplate": "semver"
     },
     {
       "customType": "regex",
@@ -400,8 +394,7 @@
       "depNameTemplate": "noctuum/rutorrent-plugin-fixdate",
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v?(?<version>.*)$",
-      "versioningTemplate": "semver",
-      "groupName": "rtorrent themes and plugins"
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
@@ -494,6 +487,25 @@
         "Novik/ruTorrent"
       ],
       "allowedVersions": "/^5\\.\\d+\\.\\d+$/"
+    },
+    {
+      "description": "One pull request for rtorrent and ruTorrent: the pins are released together or only make sense together, and the image's own build and test.sh on the pull request are the compatibility gate.",
+      "matchDepNames": [
+        "rakshasa/rtorrent",
+        "Novik/ruTorrent"
+      ],
+      "groupName": "rtorrent and ruTorrent"
+    },
+    {
+      "description": "One pull request for rtorrent themes and plugins: the pins are released together or only make sense together, and the image's own build and test.sh on the pull request are the compatibility gate.",
+      "matchDepNames": [
+        "dracula/rutorrent",
+        "blu3bird23/ruTorrent-ModernUI",
+        "sheriffmarley/ruTorrent-Material3",
+        "QuickBox/club-QuickBox",
+        "noctuum/rutorrent-plugin-fixdate"
+      ],
+      "groupName": "rtorrent themes and plugins"
     }
   ]
 }
