@@ -1,0 +1,17 @@
+# ruTorrent, built by .github/workflows/apps.yml. The version is the ruTorrent
+# release, the one a custom manager in .github/renovate.json bumps and the value
+# the generic workflows pass to the image as APP_VERSION.
+name: rutorrent
+description: "ruTorrent 5.3.28 with php-fpm and every plugin tool, serving the shared tree the pod populates. Tags: <version> (5.3.28), <minor> (5.3), latest, sha-<12>, each also with -slim or -full; pin by digest. Variants: -slim (the default; no ffmpeg or sox) and -full (adds both)."
+upstream: https://github.com/Novik/ruTorrent
+version: "5.3.28"
+
+# Two images from one Dockerfile. `slim` is the default and is also published
+# under the plain <version>, <version minor>, latest and sha-<12> tags; `full`
+# adds ffmpeg and sox for the screenshots and spectrogram plugins.
+variants:
+  - tag: slim
+    default: true
+    build_args: "IMAGE_VARIANT=slim"
+  - tag: full
+    build_args: "IMAGE_VARIANT=full"

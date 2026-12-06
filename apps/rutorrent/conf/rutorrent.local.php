@@ -1,9 +1,9 @@
 <?php
 
 // Deployment values for the image. conf/config.php includes this file last, so
-// every assignment here is the final one. ruTorrent's own defaults would write
-// into the read-only /app tree and dial a TCP port; these keep every write
-// under /config and the RPC on the pod's Unix socket.
+// every assignment here is the final one. They are read from whatever copy of
+// the tree is served (the chart's /srv/rutorrent), and keep every write under
+// /config and the RPC on the pod's Unix socket.
 
 // Everything ruTorrent creates for a user: settings/, torrents/, users/ and
 // the plugin caches. FileUtil::getProfilePath() creates it on first request.
@@ -31,7 +31,8 @@ $scgi_port = 0;
 $topDirectory = '/data/downloads';
 
 // The programs the bundled plugins run. Empty means "find it in PATH"; these
-// are absolute so a worker's PATH cannot change the answer.
+// are absolute so a worker's PATH cannot change the answer. The rtorrent
+// container's PHP CLI is at the same path, because the event handlers name it.
 $pathToExternals['php'] = '/usr/local/bin/php';
 $pathToExternals['curl'] = '/usr/bin/curl';
 $pathToExternals['gzip'] = '/usr/bin/gzip';

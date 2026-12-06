@@ -1,0 +1,40 @@
+#!/bin/sh
+# Populate the shared ruTorrent tree the pod mounts at /srv/rutorrent: the
+# image's tree, then a user's extra plugins and themes from /config.
+#
+#   rutorrent-tree <destination>
+
+set -eu
+
+dest=${1:-}
+if [ -z "${dest}" ]; then
+    echo 'usage: rutorrent-tree <destination>' >&2
+    exit 2
+fi
+
+src=/app/rutorrent
+if [ ! -d "${src}" ]; then
+    echo "rutorrent-tree: ${src} is missing" >&2
+    exit 1
+fi
+
+mkdir -p "${dest}"
+# -R, not -a: the copy belongs to the pod's uid, which cannot keep the image's
+# root ownership; symlinks (conf/users among them) still copy as symlinks.
+cp -R "${src}/." "${dest}/"
+
+# Each entry of plugins-extra is a plugin directory; each entry of themes-extra
+# is a theme directory. An entry replaces the image's directory of that name.
+overlay() { # overlay <source> <destination>
+    [ -d "$1" ] || return 0
+    mkdir -p "$2"
+    for item in "$1"/*; do
+        [ -e "${item}" ] || continue
+        name=${item##*/}
+        rm -rf "${2:?}/${name}"
+        cp -R "${item}" "${2}/${name}"
+    done
+}
+
+overlay /config/rutorrent/plugins-extra "${dest}/plugins"
+overlay /config/rutorrent/themes-extra "${dest}/plugins/theme/themes"

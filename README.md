@@ -12,7 +12,8 @@ You're looking at one image of this repo — its own docs:
 | [`jfa-go`](apps/jfa-go/README.md) | jfa-go 0.6.0, the page that invites people onto a Jellyfin server | `<version>`, `<minor>`, `latest`, `sha-<12>` | none |
 | [`deluge`](apps/deluge/README.md) | Deluge 2.2.0, headless: the daemon and the web UI from one image, on libtorrent 2.1.3 (default) or 1.2.20 | `<version>`, `<minor>`, `latest`, `<version>-<variant>`, `sha-<12>[-<variant>]` | `lt2.1.3` (default), `lt1.2.20` |
 | [`toolbox`](apps/toolbox/README.md) | Seedbox command-line tools at a shell: mkbrr, rtcontrol, ffmpeg, mkvtoolnix, par2, rclone, unrar and the usual inspection tools | `<version>`, `<minor>`, `latest`, `sha-<12>` | none |
-| [`rtorrent`](apps/rtorrent/README.md) | rTorrent 0.16.29 on libtorrent 0.16.29, with ruTorrent 5.3.28 and PHP-FPM, in one image run as two containers | `<version>`, `<minor>`, `latest`, `sha-<12>`, `<version>-slim`, `<version>-full` | `slim`, `full` |
+| [`rtorrent`](apps/rtorrent/README.md) | rTorrent 0.16.29 on rakshasa libtorrent 0.16.29, headless under tini, with the PHP CLI its ruTorrent-side event handlers run | `<version>`, `<minor>`, `latest`, `sha-<12>` | none |
+| [`rutorrent`](apps/rutorrent/README.md) | ruTorrent 5.3.28 with PHP-FPM and every plugin tool, serving the shared tree the pod populates | `<version>`, `<minor>`, `latest`, `sha-<12>`, `<version>-<variant>`, `sha-<12>-<variant>` | `slim` (default), `full` |
 
 A moving tag (`latest`, a version, a minor) is re-pointed by every build of that
 variant; an immutable tag (`sha-…`) is created once and never re-pushed. Each
