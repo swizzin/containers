@@ -1,0 +1,19 @@
+# Deluge, built by .github/workflows/apps.yml. The version is the one
+# Renovate bumps (a custom manager in .github/renovate.json), and the value the
+# generic workflows hand to the image as APP_VERSION.
+name: deluge
+description: Headless BitTorrent daemon and web UI
+upstream: https://github.com/deluge-torrent/deluge
+version: "2.2.0"
+
+# Two libtorrent lines from one Dockerfile. The tag suffixes become the image
+# tags (<version>-lt2.1.3, <version>-lt1.2.20); the default entry is also the
+# plain <version>, <version minor> and latest tags. Each build refuses a source
+# archive whose sha256 is not the one beside its version, and refuses to import
+# a libtorrent whose version is not that ARG.
+variants:
+  - tag: lt2.1.3
+    default: true
+    build_args: "LIBTORRENT_VERSION=2.1.3 LIBTORRENT_SHA256=de05681acc564651211b4351af7d633a7a225587f0604611d657729dec299ae6"
+  - tag: lt1.2.20
+    build_args: "LIBTORRENT_VERSION=1.2.20 LIBTORRENT_SHA256=ccbf8e8c21dc81635de95166b498922b4725f9725a23b2cfe2a6b2fead6fb9fc"

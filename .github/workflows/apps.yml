@@ -13,10 +13,16 @@ name: apps
 # pushed, by apps-pull-request.yml.
 #
 # The tag scheme is qBittorrent's, with the app's own version in place of
-# qBittorrent's and no variant: <version> (moving), <version minor> (moving
-# while that minor is current), latest (rolling), sha-<12> (immutable, one
-# multi-arch manifest). The per-arch images are <version>-<arch>, the manifest
-# job's inputs and not for pinning.
+# qBittorrent's: <version> (moving), <version minor> (moving while that minor is
+# current), latest (rolling), sha-<12> (immutable, one multi-arch manifest). The
+# per-arch images are <version>-<arch>, the manifest job's inputs and not for
+# pinning.
+#
+# An app with a `variants:` block in its metadata.yaml (hack/app-variants.sh) is
+# one image per variant. Its moving tags gain the variant suffix
+# (<version>-<variant>), its immutable tags do too (sha-<12>-<variant>), and the
+# plain names above belong to the variant marked default. The variant suffix is
+# the app's to name; for Deluge it is the libtorrent release.
 
 on:
   push:
@@ -96,6 +102,8 @@ jobs:
     with:
       app: ${{ matrix.app }}
       version: ${{ matrix.version }}
+      variant: ${{ matrix.variant }}
+      build_args: ${{ matrix.build_args }}
       arch: ${{ matrix.arch }}
       platform: ${{ matrix.platform }}
       # A workflow input is a scalar, so the runner labels cross the boundary
@@ -120,6 +128,9 @@ jobs:
     env:
       IMAGE: ghcr.io/swizzin/${{ matrix.app }}
       VERSION: ${{ matrix.version }}
+      # The variant list crosses the boundary as JSON for the same reason the
+      # runner labels do; empty for an app with one image.
+      VARIANTS: ${{ toJSON(matrix.variants) }}
     steps:
       - name: Set up buildx
         uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
@@ -135,28 +146,57 @@ jobs:
         run: |
           set -eu
           minor=$(cut -d. -f1-2 <<< "${VERSION}")
-          immutable="sha-${GITHUB_SHA::12}"
-          moving="${VERSION} ${minor} latest"
+          sha="sha-${GITHUB_SHA::12}"
 
           assemble() {
-            local name="$1"
+            local name="$1" base="$2"
             docker buildx imagetools create --tag "${IMAGE}:${name}" \
-              "${IMAGE}:${VERSION}-amd64" "${IMAGE}:${VERSION}-arm64"
+              "${IMAGE}:${base}-amd64" "${IMAGE}:${base}-arm64"
           }
+
+          # A plan entry is <tag to create>:<per-arch base tag>. An app with one
+          # image maps its moving names and its immutable name onto <version>;
+          # a variant app has one moving and one immutable name per variant, and
+          # its default variant also carries the plain names.
+          if [[ $(jq length <<<"${VARIANTS}") -eq 0 ]]; then
+            plan=()
+            for name in "${VERSION}" "${minor}" latest; do
+              plan+=("${name}:${VERSION}")
+            done
+            plan+=("${sha}:${VERSION}")
+          else
+            plan=()
+            while IFS=$'\t' read -r variant default; do
+              base="${VERSION}-${variant}"
+              plan+=("${base}:${base}" "${sha}-${variant}:${base}")
+              if [[ ${default} == 'true' ]]; then
+                for name in "${VERSION}" "${minor}" latest "${sha}"; do
+                  plan+=("${name}:${base}")
+                done
+              fi
+            done < <(jq -r '.[] | [.variant, (.default | tostring)] | @tsv' \
+              <<<"${VARIANTS}")
+          fi
+
+          # The immutable names are created once; a refusal leaves the registry
+          # as it was for every name, because every one is checked first.
+          for entry in "${plan[@]}"; do
+            name="${entry%%:*}"
+            case "${name}" in
+              "${sha}"|"${sha}"-*) ;;
+              *) continue ;;
+            esac
+            if docker buildx imagetools inspect "${IMAGE}:${name}" >/dev/null 2>&1; then
+              printf 'refusing to re-push immutable tag %s: it already exists\n' "${name}" >&2
+              exit 1
+            fi
+          done
 
           # The moving names are re-pointed at this commit's per-arch images on
           # every push.
-          for name in ${moving}; do
-            assemble "${name}"
+          for entry in "${plan[@]}"; do
+            assemble "${entry%%:*}" "${entry#*:}"
           done
-
-          # The immutable name is created once; a refusal leaves the registry
-          # as it was for every name, because it is checked first.
-          if docker buildx imagetools inspect "${IMAGE}:${immutable}" >/dev/null 2>&1; then
-            printf 'refusing to re-push immutable tag %s: it already exists\n' "${immutable}" >&2
-            exit 1
-          fi
-          assemble "${immutable}"
 
       - name: Install cosign
         uses: sigstore/cosign-installer@d7543c93d881b35a8faa02e8e3605f69b7a1ce62 # v3.10.1
@@ -166,15 +206,23 @@ jobs:
       - name: Sign the assembled manifests
         run: |
           set -eu
-          minor=$(cut -d. -f1-2 <<< "${VERSION}")
-          immutable="sha-${GITHUB_SHA::12}"
+          sha="sha-${GITHUB_SHA::12}"
           # A moving manifest's names all share one digest, so the versioned
-          # name stands for the minor and latest names too. The immutable
-          # manifest is a second digest.
-          for tag in "${VERSION}" "${immutable}"; do
+          # name stands for the minor and latest names too, and a variant's
+          # immutable name stands for its moving name. Signing each versioned
+          # name and its immutable digest covers every published name.
+          tags=("${VERSION}")
+          if [[ $(jq length <<<"${VARIANTS}") -eq 0 ]]; then
+            tags+=("${sha}")
+          else
+            while read -r variant; do
+              tags+=("${VERSION}-${variant}" "${sha}-${variant}")
+            done < <(jq -r '.[].variant' <<<"${VARIANTS}")
+          fi
+          for tag in "${tags[@]}"; do
             digest=$(docker buildx imagetools inspect "${IMAGE}:${tag}" \
               --format '{{.Manifest.Digest}}')
             printf 'signing %s: %s\n' "${tag}" "${digest}"
             cosign sign --yes "${IMAGE}@${digest}"
           done
-          printf 'published %s %s, %s, latest, %s\n' "${IMAGE}" "${VERSION}" "${minor}" "${immutable}"
+          printf 'published %s\n' "${IMAGE}"

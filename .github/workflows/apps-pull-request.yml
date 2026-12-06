@@ -63,6 +63,8 @@ jobs:
     with:
       app: ${{ matrix.app }}
       version: ${{ matrix.version }}
+      variant: ${{ matrix.variant }}
+      build_args: ${{ matrix.build_args }}
       arch: ${{ matrix.arch }}
       platform: ${{ matrix.platform }}
       runs_on: ${{ toJSON(matrix.runs_on) }}

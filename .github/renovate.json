@@ -121,6 +121,49 @@
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v(?<version>.*)$",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Deluge itself, from its PyPI releases. apps/deluge/metadata.yaml's version is the one place the version lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION and tag the image with it. The sdist's sha256 is the other half of a bump (the Dockerfile's ADD --checksum refuses a new archive), so a Renovate pull request is a reminder to read the release and replace DELUGE_SHA256, not something to merge on green. Not automerged: a release is a new image with new defaults, and the PR's own build and smoke test are the proof.",
+      "managerFilePatterns": [
+        "/^apps\\/deluge\\/metadata\\.yaml$/"
+      ],
+      "matchStrings": [
+        "\\nversion: \"(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
+      "depNameTemplate": "deluge",
+      "datasourceTemplate": "pypi",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "The libtorrent Python bindings the deluge image compiles, from libtorrent's release tags. Only the 2.1 line is watched: 1.2.20 is the frozen release qBittorrent's default variant carries, and its pin lives in the app's 1.2.20 variant entry. A bump changes the Dockerfile's default and the 2.1 variant's LIBTORRENT_VERSION, and a person then moves that variant's tag suffix and the tarball's sha256 (the ADD --checksum refuses a new archive). The package rules below keep this pin on the 2.1 line with qBittorrent's, in one pull request. Not automerged, for the same reason as Deluge.",
+      "managerFilePatterns": [
+        "/^apps\\/deluge\\/Dockerfile$/",
+        "/^apps\\/deluge\\/metadata\\.yaml$/"
+      ],
+      "matchStrings": [
+        "ARG LIBTORRENT_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
+        "build_args: \"LIBTORRENT_VERSION=(?<currentValue>2\\.1\\.[0-9]+)"
+      ],
+      "depNameTemplate": "arvidn/libtorrent",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Boost, whose Boost.Python the deluge image links: the tarball's name is its version with dots as underscores and the checksum is a person's half of the bump. A bump changes BOOST_VERSION, BOOST_TARBALL and BOOST_SHA256 together; Renovate writes the first, so the ADD then fetches the old tarball name from the new release path and refuses it. Not automerged, for the same reason as mimalloc.",
+      "managerFilePatterns": [
+        "/^apps\\/deluge\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG BOOST_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "boostorg/boost",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^boost-(?<version>.*)$",
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
