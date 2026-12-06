@@ -6,8 +6,9 @@
 # The image is built in two compiled libtorrent profiles (base and 10g) across
 # two targets: amd64 (baseline x86-64-v2 or znver3) and arm64 (aarch64). Two
 # libtorrent lines are maintained side by side, 1.2.20 and 2.1.3, each with its
-# own compiled-defaults patch pair. The allocator follows the profile, on every
-# line and every target: base keeps musl's own malloc, 10g links mimalloc.
+# own compiled-defaults patch pair. Every build links mimalloc v3.7.1 as a
+# statically linked drop-in replacement, on every profile, line and target;
+# musl's own malloc is not built into any image.
 #
 # The build is done by userdocs/qbittorrent-nox-static, pinned to a commit and
 # to the sha256 of the script itself. Patches are taken from this repository
@@ -32,27 +33,21 @@ ARG QBT_VERSION=5.3.1
 # travel together. A version with no pair there is a build error.
 ARG LT_VERSION=1.2.20
 
-# The memory allocator, as a build arg because the image records it in
-# BUILD-INFO and its OCI description and hack/verify-binary.sh reads it back.
-# It is not a free axis: it follows the profile. base keeps musl's own malloc;
-# 10g links mimalloc v3.7.1 as a statically linked drop-in replacement, on every
-# libtorrent line and every target, so a 10g tag names one allocator and no tag
-# has to say which. Any pairing other than base+musl or 10g+mimalloc fails the
-# build, and so does any other value. The default is the one the default
-# PROFILE below carries.
-ARG ALLOCATOR=musl
+# The memory allocator is not a build arg: every build links mimalloc (the pin
+# is MIMALLOC_TAG below), so no value selects it. BUILD-INFO and the OCI
+# description record it, and hack/verify-binary.sh proves it is live at runtime,
+# not merely present in the binary.
 
 # The compiled libtorrent profile. base and 10g differ only in the two
 # compile-only defaults that scale with the box (send_not_sent_low_watermark and
-# max_peer_recv_buffer_size); the other four tunings are shared, and the
-# profile also selects the allocator (see ALLOCATOR above). The runtime
+# max_peer_recv_buffer_size); the other four tunings are shared. The runtime
 # profiles (light/1g/10g) are qBittorrent.conf presets, not build axes, so they
 # are not image tags here. Any other value fails the build.
 #
-# The default is base, and with it the other two defaults (musl, x86-64-v2), so
-# that a bare `docker build .` is the image that runs on the smallest box. 10g
-# is the opt-in: it is tuned for a 10 Gbit seedbox, which is the wrong default
-# to hand someone who did not ask for it.
+# The default is base, and with it the other default (x86-64-v2), so that a
+# bare `docker build .` is the image that runs on the smallest box. 10g is the
+# opt-in: it is tuned for a 10 Gbit seedbox, which is the wrong default to hand
+# someone who did not ask for it.
 ARG PROFILE=base
 
 ARG ALPINE_IMAGE=docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
@@ -84,7 +79,6 @@ ARG MARCH=x86-64-v2
 ARG BUILD_JOBS=16
 ARG QBT_VERSION
 ARG LT_VERSION
-ARG ALLOCATOR
 ARG PROFILE
 ARG QBT_TAG=release-${QBT_VERSION}
 ARG LT_TAG=v${LT_VERSION}
@@ -116,10 +110,10 @@ ARG QBT_STATIC_SCRIPT_SHA256=0a865a0c09b2621feb05f0e16b9ac29263d7b3bdd0a1e3b8b8b
 ARG ICONV_VERSION=1.18
 ARG ICONV_SHA256=3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8
 
-# mimalloc, the allocator every 10g build links. A Release build of it is not
-# the plain allocator by default (statistics and sampled profiling are on; see
-# the mimalloc stage below), so a bump re-reads its CMake defaults. The release
-# tarball is pinned by sha256 like the other sources.
+# The mimalloc pin. A Release build of it is not the plain allocator by default
+# (statistics and sampled profiling are on; see the mimalloc stage below), so a
+# bump re-reads its CMake defaults. The release tarball is pinned by sha256 like
+# the other sources.
 ARG MIMALLOC_TAG=v3.7.1
 ARG MIMALLOC_SHA256=8bc9f820eaf3dad3509d7930d80c40512bc51e04989641f892ee64c46b7ab0d8
 
@@ -139,11 +133,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 WORKDIR /build
 
 # A bad value for any build axis is a build error rather than a silent fallback.
-RUN case "${ALLOCATOR}" in \
-        musl|mimalloc) ;; \
-        *) printf 'ALLOCATOR must be "musl" or "mimalloc", got: %s\n' "${ALLOCATOR}" >&2; exit 1;; \
-    esac; \
-    case "${PROFILE}" in \
+RUN case "${PROFILE}" in \
         base|10g) ;; \
         *) printf 'PROFILE must be "base" or "10g", got: %s\n' "${PROFILE}" >&2; exit 1;; \
     esac; \
@@ -154,10 +144,6 @@ RUN case "${ALLOCATOR}" in \
     case "${TARGETARCH}" in \
         amd64|arm64) ;; \
         *) printf 'TARGETARCH must be "amd64" or "arm64", got: %s\n' "${TARGETARCH}" >&2; exit 1;; \
-    esac; \
-    case "${PROFILE}:${ALLOCATOR}" in \
-        base:musl|10g:mimalloc) ;; \
-        *) printf 'the allocator follows the profile (base is musl, 10g is mimalloc), got PROFILE=%s ALLOCATOR=%s\n' "${PROFILE}" "${ALLOCATOR}" >&2; exit 1;; \
     esac
 
 # Fetched, not copied: COPY cannot read a URL, and --checksum is what pins the
@@ -216,8 +202,8 @@ RUN set -eux; \
         > "/build/qbt-build/patches/qbittorrent/${QBT_VERSION}/url"; \
     test -s "/build/qbt-build/patches/qbittorrent/${QBT_VERSION}/url"
 
-# mimalloc (the 10g allocator): build the single object file that, linked on
-# the final link line, replaces malloc/free/calloc/realloc/
+# mimalloc: build the single object file that, linked on the final link line,
+# replaces malloc/free/calloc/realloc/
 # aligned_alloc/posix_memalign/memalign/malloc_usable_size. MI_LIBC_MUSL selects
 # the musl TLS model; MI_OVERRIDE emits the strong override symbols;
 # MI_SECURE=OFF and a Release build keep mimalloc at its default behaviour. It
@@ -235,46 +221,44 @@ RUN set -eux; \
 # so both are off, and the build fails unless mimalloc's own configure output
 # says so.
 RUN set -eux; \
-    if [ "${ALLOCATOR}" = "mimalloc" ]; then \
-        if [ "${TARGETARCH}" = "arm64" ]; then \
-            march=armv8-a; \
-            flags="-march=${march} -frecord-gcc-switches"; \
-        else \
-            march="${MARCH}"; \
-            case "${MARCH}" in \
-                x86-64*) mtune=generic ;; \
-                *) mtune="${MARCH}" ;; \
-            esac; \
-            flags="-march=${march} -mtune=${mtune} -frecord-gcc-switches"; \
-        fi; \
-        mkdir -p /build/mimalloc/src /build/mimalloc/build; \
-        tar -xzf /build/mimalloc.tar.gz -C /build/mimalloc/src --strip-components=1; \
-        rm -f /build/mimalloc.tar.gz; \
-        cmake -S /build/mimalloc/src -B /build/mimalloc/build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DMI_OVERRIDE=ON \
-            -DMI_BUILD_OBJECT=ON \
-            -DMI_BUILD_SHARED=OFF \
-            -DMI_BUILD_STATIC=ON \
-            -DMI_BUILD_TESTS=OFF \
-            -DMI_SECURE=OFF \
-            -DMI_DEBUG=OFF \
-            -DMI_LIBC_MUSL=ON \
-            -DMI_NO_OPT_ARCH=ON \
-            -DMI_STATS=OFF \
-            -DMI_PROFILE=OFF \
-            -DCMAKE_C_FLAGS="${flags}" | tee /build/mimalloc/configure.log; \
-        grep -qF 'Disable detailed statistics' /build/mimalloc/configure.log; \
-        grep -qF 'Disable profiling' /build/mimalloc/configure.log; \
-        cmake --build /build/mimalloc/build; \
-        test -s /build/mimalloc/build/mimalloc.o; \
-        readelf -p .GCC.command.line /build/mimalloc/build/mimalloc.o > /build/mimalloc/cmdline.txt; \
-        grep -qF -- "-march=${march}" /build/mimalloc/cmdline.txt; \
-        if awk -v m="-march=${march}" '{ for (i = 1; i <= NF; i++) if ($i ~ /^-march=/ && $i != m) bad = 1 } END { exit !bad }' /build/mimalloc/cmdline.txt; then \
-            printf 'mimalloc.o was compiled for another target as well as %s:\n' "${march}" >&2; \
-            grep -oE -- '-march=[^ ]+' /build/mimalloc/cmdline.txt >&2; \
-            exit 1; \
-        fi; \
+    if [ "${TARGETARCH}" = "arm64" ]; then \
+        march=armv8-a; \
+        flags="-march=${march} -frecord-gcc-switches"; \
+    else \
+        march="${MARCH}"; \
+        case "${MARCH}" in \
+            x86-64*) mtune=generic ;; \
+            *) mtune="${MARCH}" ;; \
+        esac; \
+        flags="-march=${march} -mtune=${mtune} -frecord-gcc-switches"; \
+    fi; \
+    mkdir -p /build/mimalloc/src /build/mimalloc/build; \
+    tar -xzf /build/mimalloc.tar.gz -C /build/mimalloc/src --strip-components=1; \
+    rm -f /build/mimalloc.tar.gz; \
+    cmake -S /build/mimalloc/src -B /build/mimalloc/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DMI_OVERRIDE=ON \
+        -DMI_BUILD_OBJECT=ON \
+        -DMI_BUILD_SHARED=OFF \
+        -DMI_BUILD_STATIC=ON \
+        -DMI_BUILD_TESTS=OFF \
+        -DMI_SECURE=OFF \
+        -DMI_DEBUG=OFF \
+        -DMI_LIBC_MUSL=ON \
+        -DMI_NO_OPT_ARCH=ON \
+        -DMI_STATS=OFF \
+        -DMI_PROFILE=OFF \
+        -DCMAKE_C_FLAGS="${flags}" | tee /build/mimalloc/configure.log; \
+    grep -qF 'Disable detailed statistics' /build/mimalloc/configure.log; \
+    grep -qF 'Disable profiling' /build/mimalloc/configure.log; \
+    cmake --build /build/mimalloc/build; \
+    test -s /build/mimalloc/build/mimalloc.o; \
+    readelf -p .GCC.command.line /build/mimalloc/build/mimalloc.o > /build/mimalloc/cmdline.txt; \
+    grep -qF -- "-march=${march}" /build/mimalloc/cmdline.txt; \
+    if awk -v m="-march=${march}" '{ for (i = 1; i <= NF; i++) if ($i ~ /^-march=/ && $i != m) bad = 1 } END { exit !bad }' /build/mimalloc/cmdline.txt; then \
+        printf 'mimalloc.o was compiled for another target as well as %s:\n' "${march}" >&2; \
+        grep -oE -- '-march=[^ ]+' /build/mimalloc/cmdline.txt >&2; \
+        exit 1; \
     fi
 
 # The script appends CFLAGS/CXXFLAGS/LDFLAGS from the environment to its own
@@ -282,8 +266,8 @@ RUN set -eux; \
 # openssl, boost, Qt, libtorrent, qBittorrent). amd64 carries -march/-mtune for
 # the chosen microarchitecture (GCC takes x86-64-v2 for -march only, so the
 # baseline tunes for generic); arm64 carries -march=armv8-a so the recorded
-# flags name the baseline AArch64 target. For 10g every build, on both targets,
-# the LDFLAGS also carry mimalloc.o, which the script appends at the end of the
+# flags name the baseline AArch64 target. On every build, on both targets, the
+# LDFLAGS also carry mimalloc.o, which the script appends at the end of the
 # qbittorrent link line; the driver links libc.a after that, so musl's own
 # malloc objects are never pulled in and the override is clean (no -z muldefs).
 #
@@ -301,21 +285,14 @@ RUN set -eux; \
 RUN set -eu; \
     if [ "${TARGETARCH}" = "arm64" ]; then \
         flags="-march=armv8-a -frecord-gcc-switches"; \
-        ldflags=""; \
+        ldflags="/build/mimalloc/build/mimalloc.o"; \
     else \
         case "${MARCH}" in \
             x86-64*) mtune=generic ;; \
             *) mtune="${MARCH}" ;; \
         esac; \
         flags="-march=${MARCH} -mtune=${mtune} -frecord-gcc-switches"; \
-        ldflags="-march=${MARCH}"; \
-    fi; \
-    if [ "${ALLOCATOR}" = "mimalloc" ]; then \
-        if [ -z "${ldflags}" ]; then \
-            ldflags="/build/mimalloc/build/mimalloc.o"; \
-        else \
-            ldflags="${ldflags} /build/mimalloc/build/mimalloc.o"; \
-        fi; \
+        ldflags="-march=${MARCH} /build/mimalloc/build/mimalloc.o"; \
     fi; \
     export CFLAGS="${flags}" CXXFLAGS="${flags}" LDFLAGS="${ldflags}"; \
     case "${LT_VERSION}" in \
@@ -374,13 +351,12 @@ RUN set -eux; \
     awk -v m="-march=${march}" 'index($0, "sessionimpl.cpp.o") && index($0, m) { found = 1 } END { exit !found }' /build/ninja-qbittorrent.txt; \
     "${bin}" --version > /build/version.txt; \
     grep -qF "v${QBT_VERSION}" /build/version.txt; \
-    if [ "${ALLOCATOR}" = "mimalloc" ]; then \
-        grep -qF 'mimalloc' "${bin}"; \
-        readelf -p .GCC.command.line "${bin}" | grep -qF -- "-march=${march}"; \
-    fi
+    grep -qF 'mimalloc' "${bin}"; \
+    readelf -p .GCC.command.line "${bin}" | grep -qF -- "-march=${march}"
 
 # Provenance for the runtime image: what was built, with which target, the
-# profile, the allocator, and the exact patch consumed from this repository.
+# profile, the allocator every build links, and the exact patch consumed from
+# this repository.
 RUN set -eux; \
     case "${PROFILE}" in \
         base) patch_src="base.patch" ;; \
@@ -395,15 +371,13 @@ RUN set -eux; \
         echo "arch=${TARGETARCH}"; \
         echo "march=${march}"; \
         echo "build_jobs=${BUILD_JOBS}"; \
-        echo "allocator=${ALLOCATOR}"; \
+        echo "allocator=mimalloc"; \
         echo "libtorrent_patch_sha256=$(sha256sum "/build/patches/libtorrent/${LT_VERSION}/${patch_src}" | cut -d' ' -f1)"; \
         echo "build_script_sha256=${QBT_STATIC_SCRIPT_SHA256}"; \
-        if [ "${ALLOCATOR}" = "mimalloc" ]; then \
-            echo "mimalloc_tag=${MIMALLOC_TAG}"; \
-            echo "mimalloc_sha256=${MIMALLOC_SHA256}"; \
-            echo "mimalloc_stats=off"; \
-            echo "mimalloc_profile=off"; \
-        fi; \
+        echo "mimalloc_tag=${MIMALLOC_TAG}"; \
+        echo "mimalloc_sha256=${MIMALLOC_SHA256}"; \
+        echo "mimalloc_stats=off"; \
+        echo "mimalloc_profile=off"; \
     } > /build/BUILD-INFO; \
     cat /build/BUILD-INFO
 
@@ -420,12 +394,11 @@ ARG LT_VERSION
 # The safe build's values, restated: these defaults are what the OCI description
 # says when no build arg is given, so they have to match the build stage's.
 ARG MARCH=x86-64-v2
-ARG ALLOCATOR=musl
 
 LABEL org.opencontainers.image.source="https://github.com/swizzin/qbittorrent" \
       org.opencontainers.image.licenses="Apache-2.0 AND GPL-3.0-or-later" \
       org.opencontainers.image.version="${QBT_VERSION}" \
-      org.opencontainers.image.description="qBittorrent ${QBT_VERSION} on libtorrent ${LT_VERSION}, static musl, compiled for ${MARCH}, ${ALLOCATOR} malloc"
+      org.opencontainers.image.description="qBittorrent ${QBT_VERSION} on libtorrent ${LT_VERSION}, static musl, compiled for ${MARCH}, linked with mimalloc"
 
 # The runtime tools. Versions are not pinned here either: like the build stage,
 # apk takes them from the Alpine release branch's index at build time, and the

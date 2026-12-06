@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 # Print the versions and build axes the Dockerfile builds, as shell assignments:
 #
-#   eval "$(hack/versions.sh)"                                  # defaults
-#   eval "$(hack/versions.sh mimalloc 10g znver3 amd64 1.2.20)"  # explicit axes
-#   eval "$(hack/versions.sh musl base x86-64-v2 amd64 2.1.3)"   # the 2.1 line
+#   eval "$(hack/versions.sh)"                            # defaults
+#   eval "$(hack/versions.sh 10g znver3 amd64 1.2.20)"    # explicit axes
+#   eval "$(hack/versions.sh base x86-64-v2 amd64 2.1.3)" # the 2.1 line
 #
-# Positional arguments, in order: ALLOCATOR, PROFILE, MARCH, ARCH, LT. The
-# Dockerfile is the single source of truth for the version pins and for the
-# axis defaults (its own ARG defaults); passing an axis here overrides the
-# default. Every axis is validated the way the Dockerfile validates it, so an
-# impossible combination fails here instead of assembling a tag that names
-# something the build then refuses (or worse, something it does not build).
-# That includes the allocator, which is not a free axis: the Dockerfile builds
-# base+musl and 10g+mimalloc and nothing else, so no other pairing is accepted.
+# Positional arguments, in order: PROFILE, MARCH, ARCH, LT. The Dockerfile is the
+# single source of truth for the version pins and for the axis defaults (its own
+# ARG defaults); passing an axis here overrides the default. Every axis is
+# validated the way the Dockerfile validates it, so an impossible combination
+# fails here instead of assembling a tag that names something the build then
+# refuses (or worse, something it does not build).
 #
 # LT is the libtorrent release, given as its exact version (1.2.20 or 2.1.3).
 # It defaults to the Dockerfile's LT_VERSION pin, and it is only accepted when
@@ -32,9 +30,9 @@
 #   MINOR_TAG    <qbt minor>-<VARIANT>     the tag on the qBittorrent minor
 #   LATEST       true for the one variant `latest` also names
 #
-# The allocator is not in a tag: it follows the profile, so `10g` says mimalloc
-# and a tag with no profile says musl. It is still printed, because the build
-# takes it as a build arg and BUILD-INFO records it.
+# The allocator is not an axis and not in a tag: every image links mimalloc, so
+# there is no value to set and no suffix to name. The pin is still printed,
+# because BUILD-INFO records it and hack/verify-binary.sh checks it.
 #
 # Every published tag is VARIANT with something in front of it or nothing:
 # the rolling tag is VARIANT itself, the versioned tag puts the qBittorrent
@@ -67,17 +65,11 @@ arg() {
     printf '%s' "${value}"
 }
 
-allocator="${1:-$(arg ALLOCATOR)}"
-profile="${2:-$(arg PROFILE)}"
-march="${3:-$(arg MARCH)}"
-arch="${4:-amd64}"
+profile="${1:-$(arg PROFILE)}"
+march="${2:-$(arg MARCH)}"
+arch="${3:-amd64}"
 default_lt="$(arg LT_VERSION)"
-lt="${5:-${default_lt}}"
-
-case "${allocator}" in
-    musl|mimalloc) ;;
-    *) printf 'versions: unknown allocator %q (want musl|mimalloc)\n' "${allocator}" >&2; exit 1 ;;
-esac
+lt="${4:-${default_lt}}"
 
 case "${profile}" in
     base|10g) ;;
@@ -121,18 +113,6 @@ if [[ ! -f ${repo_root}/patches/libtorrent/${lt}/patch \
     exit 1
 fi
 
-# The allocator follows the profile, on every line and every architecture: base
-# keeps musl's own malloc, 10g links mimalloc. The Dockerfile fails any other
-# pairing, so refuse to name a tag for one.
-case "${profile}:${allocator}" in
-    base:musl|10g:mimalloc) ;;
-    *)
-        printf 'versions: the allocator follows the profile (base is musl, 10g is mimalloc), got profile %q with allocator %q\n' \
-            "${profile}" "${allocator}" >&2
-        exit 1
-        ;;
-esac
-
 suffix=""
 [[ ${profile} == "10g" ]] && suffix="-10g"
 [[ ${march} == "znver3" ]] && suffix="${suffix}-znver3"
@@ -159,7 +139,6 @@ printf 'LT_LINE=%q\n' "${line}"
 printf 'PROFILE=%q\n' "${profile}"
 printf 'MARCH=%q\n' "${march}"
 printf 'ARCH=%q\n' "${arch}"
-printf 'ALLOCATOR=%q\n' "${allocator}"
 # Not %q: an empty suffix would print as '' and GITHUB_ENV takes it literally.
 # The suffix is only ever -, letters and digits.
 printf 'SUFFIX=%s\n' "${suffix}"

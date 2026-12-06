@@ -9,9 +9,8 @@ the smallest box; `PROFILE=base` to the build) and **`10g`** (tuned for a 10 Gbi
 seedbox) — across two targets: **amd64** (baseline `x86-64-v2` or `znver3`) and
 **arm64** (`aarch64`), each built natively on its own architecture. Each line
 also has its own compiled-defaults patch pair, because a 1.2 patch does not apply
-to 2.x. The allocator follows the profile, on both lines and both targets: the
-default profile keeps musl's own malloc, `10g` links **mimalloc** v3.7.1
-statically as a drop-in replacement.
+to 2.x. Every image links **mimalloc** v3.7.1 statically as a drop-in
+replacement for musl's malloc, on both lines, both profiles and both targets.
 
 It is a drop-in replacement for a `qbittorrent-nox` container: same binary
 name, same `/config` layout, same environment variables, and it runs unprivileged
@@ -31,8 +30,7 @@ variant is the libtorrent line and the build axes:
 `lt<line>[-10g][-znver3]`, for example `lt1.2`, `lt1.2-10g` or
 `lt2.1-10g-znver3`. The line is libtorrent's major.minor (`1.2`, `2.1`), never
 its patch release, and the default profile has no name in any tag. The allocator
-is not in a tag either: `10g` says mimalloc, and a tag with no profile says
-musl.
+is not in a tag either: every image links mimalloc.
 
 | tag | example | what it is |
 |---|---|---|
@@ -84,7 +82,7 @@ architectures, so the job that assembles a manifest is the one that points it.
 Tags from before this scheme (`5.3.0-lt1.2.20`, `5.3.0-lt2.1.2-10g`, ...) stay
 where they are, but they are no longer pushed: they will not see another build.
 The same goes for `lt1.2-10g-znver3-mimalloc`, the tag from when the allocator
-was a separate axis: 10g implies mimalloc, so `lt1.2-10g-znver3` is its
+was a separate axis: the allocator is not in a tag, so `lt1.2-10g-znver3` is its
 successor.
 
 Pin by digest when the image itself has to stay the same:
@@ -116,18 +114,21 @@ them.
 
 ## The build matrix
 
-| libtorrent | profile | CPU | arch | allocator | variant |
-|---|---|---|---|---|---|
-| 1.2.20 | base | baseline | amd64 | musl | `lt1.2` |
-| 1.2.20 | base | baseline | arm64 | musl | `lt1.2` |
-| 1.2.20 | 10g | baseline | amd64 | mimalloc | `lt1.2-10g` |
-| 1.2.20 | 10g | baseline | arm64 | mimalloc | `lt1.2-10g` |
-| 1.2.20 | 10g | znver3 | amd64 | mimalloc | `lt1.2-10g-znver3` |
-| 2.1.3 | base | baseline | amd64 | musl | `lt2.1` |
-| 2.1.3 | base | baseline | arm64 | musl | `lt2.1` |
-| 2.1.3 | 10g | baseline | amd64 | mimalloc | `lt2.1-10g` |
-| 2.1.3 | 10g | baseline | arm64 | mimalloc | `lt2.1-10g` |
-| 2.1.3 | 10g | znver3 | amd64 | mimalloc | `lt2.1-10g-znver3` |
+| libtorrent | profile | CPU | arch | variant |
+|---|---|---|---|---|
+| 1.2.20 | base | baseline | amd64 | `lt1.2` |
+| 1.2.20 | base | baseline | arm64 | `lt1.2` |
+| 1.2.20 | 10g | baseline | amd64 | `lt1.2-10g` |
+| 1.2.20 | 10g | baseline | arm64 | `lt1.2-10g` |
+| 1.2.20 | 10g | znver3 | amd64 | `lt1.2-10g-znver3` |
+| 2.1.3 | base | baseline | amd64 | `lt2.1` |
+| 2.1.3 | base | baseline | arm64 | `lt2.1` |
+| 2.1.3 | 10g | baseline | amd64 | `lt2.1-10g` |
+| 2.1.3 | 10g | baseline | arm64 | `lt2.1-10g` |
+| 2.1.3 | 10g | znver3 | amd64 | `lt2.1-10g-znver3` |
+
+Every one of the ten legs links mimalloc; the profile changes two libtorrent
+defaults, never the allocator.
 
 The default and `10g` profiles differ only in two compile-only libtorrent defaults
 (`send_not_sent_low_watermark` and `max_peer_recv_buffer_size`); four other
@@ -222,45 +223,36 @@ was applied and that the qBittorrent tree is still the pristine tag.
 
 ## Allocator
 
-`ARG ALLOCATOR` selects the memory allocator, and it is not an axis of its own:
-it follows the profile, on both libtorrent lines and both targets. `base` is
-`ALLOCATOR=musl` and `10g` is `ALLOCATOR=mimalloc`; the Dockerfile and
-`hack/versions.sh` refuse any other pairing, so a tag can never name an image
-the build will not produce.
+Every image links [mimalloc](https://github.com/microsoft/mimalloc) **v3.7.1**,
+on both libtorrent lines, both profiles and both targets. It is not a build arg
+and no tag names it, so a build cannot leave it out: the object is compiled and
+added to the link line unconditionally.
 
-- `ALLOCATOR=musl`: musl's own malloc. This is what every default-profile image
-  carries.
-- `ALLOCATOR=mimalloc`:
-  [mimalloc](https://github.com/microsoft/mimalloc) **v3.7.1**, compiled to a
-  single object file (`MI_BUILD_OBJECT`) with `MI_OVERRIDE=ON` and
-  `MI_LIBC_MUSL=ON`, and linked on the final link line through `LDFLAGS`.
-  Because the linker only pulls musl's `malloc.o`/`free.o`/… out of `libc.a` to
-  satisfy an undefined symbol, and mimalloc's object is linked before `libc.a`,
-  mimalloc replaces `malloc`/`free`/`calloc`/`realloc`/`aligned_alloc`/
-  `posix_memalign`/`memalign`/`malloc_usable_size` cleanly — no `-z muldefs`.
-  `MI_SECURE=OFF`, no debug, Release, and `MI_STATS=OFF` and `MI_PROFILE=OFF`:
-  a Release build otherwise counts every allocation and free for its
-  statistics and samples allocations for its profiler, neither of which this
-  image reads. The build checks mimalloc's own configure output for both, and
-  `BUILD-INFO` records them (`mimalloc_stats=off`, `mimalloc_profile=off`).
-  `MI_NO_OPT_ARCH=ON` keeps mimalloc from adding a CPU target of its own. No
-  `MIMALLOC_*` environment variables are set at runtime.
+mimalloc is compiled to a single object file (`MI_BUILD_OBJECT`) with
+`MI_OVERRIDE=ON` and `MI_LIBC_MUSL=ON`, and linked on the final link line through
+`LDFLAGS`. Because the linker only pulls musl's `malloc.o`/`free.o`/… out of
+`libc.a` to satisfy an undefined symbol, and mimalloc's object is linked before
+`libc.a`, mimalloc replaces `malloc`/`free`/`calloc`/`realloc`/`aligned_alloc`/
+`posix_memalign`/`memalign`/`malloc_usable_size` cleanly — no `-z muldefs`.
+`MI_SECURE=OFF`, no debug, Release, and `MI_STATS=OFF` and `MI_PROFILE=OFF`: a
+Release build otherwise counts every allocation and free for its statistics and
+samples allocations for its profiler, neither of which this image reads. The
+build checks mimalloc's own configure output for both, and `BUILD-INFO` records
+them (`mimalloc_stats=off`, `mimalloc_profile=off`). `MI_NO_OPT_ARCH=ON` keeps
+mimalloc from adding a CPU target of its own. No `MIMALLOC_*` environment
+variables are set at runtime.
 
-  mimalloc is pinned to **v3.7.1**, and moving it is a change of its own: its
-  build defaults are read again each time, because a plain Release build is not
-  the plain allocator (see the options above). The release tarball is pinned by
-  sha256 (`MIMALLOC_TAG` + `MIMALLOC_SHA256` in the Dockerfile), and the object
-  is compiled with the same per-target flags as everything else:
-  `-march=znver3 -mtune=znver3` on a znver3 build, `-march=x86-64-v2
-  -mtune=generic` on an amd64 baseline build, `-march=armv8-a` on arm64.
+mimalloc is pinned to **v3.7.1**, and moving it is a change of its own: its
+build defaults are read again each time, because a plain Release build is not
+the plain allocator (see the options above). The release tarball is pinned by
+sha256 (`MIMALLOC_TAG` + `MIMALLOC_SHA256` in the Dockerfile), and the object
+is compiled with the same per-target flags as everything else:
+`-march=znver3 -mtune=znver3` on a znver3 build, `-march=x86-64-v2
+-mtune=generic` on an amd64 baseline build, `-march=armv8-a` on arm64.
 
-A third allocator (e.g. jemalloc) would be added the same way: a pin for its
-source, a build step that produces a linkable object, the rule in
-`hack/versions.sh` and the Dockerfile that says which profile carries it, and an
-allocator branch in `hack/verify-binary.sh`.
-
-`/app/BUILD-INFO` records `allocator=musl|mimalloc`, plus `mimalloc_tag` and
-`mimalloc_sha256` for the mimalloc variant.
+`/app/BUILD-INFO` records `allocator=mimalloc` (a fact about the build, not an
+axis), plus `mimalloc_tag`, `mimalloc_sha256`, `mimalloc_stats` and
+`mimalloc_profile`.
 
 ## Updating
 
@@ -297,54 +289,52 @@ only with qemu binfmt registered, and then the whole compile runs emulated
 (hours).
 
 ```sh
-# the defaults, and the safe build: base profile, baseline CPU, musl, the
+# the defaults, and the safe build: base profile, baseline CPU, the
 # Dockerfile's libtorrent line. Nothing has to be passed.
 docker buildx build --load --platform linux/amd64 \
   -t qbittorrent:5.3.1-lt1.2 apps/qbittorrent
 
 # spelled out, with the same result
 docker buildx build --load --platform linux/amd64 \
-  --build-arg PROFILE=base --build-arg ALLOCATOR=musl --build-arg MARCH=x86-64-v2 \
+  --build-arg PROFILE=base --build-arg MARCH=x86-64-v2 \
   -t qbittorrent:5.3.1-lt1.2 \
   apps/qbittorrent
 
 # 10g profile, baseline amd64
 docker buildx build --load --platform linux/amd64 \
-  --build-arg PROFILE=10g --build-arg ALLOCATOR=mimalloc --build-arg MARCH=x86-64-v2 \
+  --build-arg PROFILE=10g --build-arg MARCH=x86-64-v2 \
   -t qbittorrent:5.3.1-lt1.2-10g \
   apps/qbittorrent
 
 # 10g profile, znver3 amd64
 docker buildx build --load --platform linux/amd64 \
-  --build-arg PROFILE=10g --build-arg ALLOCATOR=mimalloc \
+  --build-arg PROFILE=10g --build-arg MARCH=znver3 \
   -t qbittorrent:5.3.1-lt1.2-10g-znver3 \
   apps/qbittorrent
 
 # the same on libtorrent 2.1.3: the line is LT_VERSION, everything else matches
 docker buildx build --load --platform linux/amd64 \
-  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=base --build-arg ALLOCATOR=musl \
+  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=base \
   --build-arg MARCH=x86-64-v2 \
   -t qbittorrent:5.3.1-lt2.1 \
   apps/qbittorrent
 docker buildx build --load --platform linux/amd64 \
-  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=10g --build-arg ALLOCATOR=mimalloc \
+  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=10g --build-arg MARCH=znver3 \
   -t qbittorrent:5.3.1-lt2.1-10g-znver3 \
   apps/qbittorrent
 
 # arm64 (on an arm64 host)
 docker buildx build --load --platform linux/arm64 \
-  --build-arg PROFILE=base --build-arg ALLOCATOR=musl \
+  --build-arg PROFILE=base \
   -t qbittorrent:5.3.1-lt1.2-arm64 \
   apps/qbittorrent
 ```
 
-`ALLOCATOR` always matches `PROFILE` — `base` with `musl`, `10g` with
-`mimalloc` — and the build refuses any other pairing rather than quietly
-falling back. The defaults are the safe build on purpose: `base`, `musl` and
-`x86-64-v2`, so a bare `docker build apps/qbittorrent` is an image that runs on any x86-64 CPU
-from ~2009 on, on the default libtorrent line. The `10g` profile and the
-`znver3` target are opt-ins, because each of them is wrong for a box that did
-not ask for it.
+The allocator is not an argument: every build links mimalloc. The defaults are
+the safe build on purpose: `base` and `x86-64-v2`, so a bare `docker build
+apps/qbittorrent` is an image that runs on any x86-64 CPU from ~2009 on, on the
+default libtorrent line. The `10g` profile and the `znver3` target are opt-ins,
+because each of them is wrong for a box that did not ask for it.
 
 The build is done by [userdocs/qbittorrent-nox-static](https://github.com/userdocs/qbittorrent-nox-static)
 pinned to commit `66a0aa3fd2044dcd2a327670aba35779b0957e34`, and the script
@@ -384,14 +374,11 @@ BMI2 and AVX instructions must be present in a `znver3` build and absent from an
 environment and labels. Both scripts read the libtorrent line from
 `/app/BUILD-INFO`, so the version string they expect and the patch they compare
 against `libtorrent_patch_sha256` are the line the image was actually built on,
-not the Dockerfile's default. `BUILD-INFO` also says which allocator the image
-claims, and the pairing has to be one this repository builds — `base` with
-`musl`, `10g` with `mimalloc` — so an image claiming anything else is refused
-rather than inspected. A `musl` image must be free of mimalloc, and every
-`mimalloc` image must prove it is live at runtime: the script
-runs the binary with `MIMALLOC_VERBOSE=1` and `MIMALLOC_SHOW_STATS=1` (only
-during the check) and requires mimalloc's own output, rather than trusting
-static presence.
+not the Dockerfile's default. `BUILD-INFO` also records
+`allocator=mimalloc`, and an image that says anything else is refused rather
+than inspected. Every image must prove mimalloc is live at runtime, not merely
+present: the script runs the binary with `MIMALLOC_VERBOSE=1` (only during the
+check) and requires mimalloc's own `mimalloc: process init` output.
 
 `verify-binary.sh` executes the binary, so run it on a host of the image's
 architecture (CI does). For an arm64 image on an amd64 host without qemu binfmt,
@@ -462,8 +449,8 @@ Where a variant runs follows from its CPU target:
 | `lt1.2.20-10g-znver3`, `lt2.1.3-10g-znver3` | self-hosted, labelled `znver3` | a `znver3` binary dies with SIGILL on any other CPU, so its smoke test needs the target |
 
 Both lines have the same five legs: the two default-profile baselines, the 10g
-baseline on amd64 and arm64, and 10g-znver3. The allocator follows the profile
-on all of them, so every hosted 10g leg and both znver3 legs build mimalloc.
+baseline on amd64 and arm64, and 10g-znver3. Every leg links mimalloc, default
+profile and 10g alike.
 
 No job registers qemu binfmt: the handlers are kernel-global, so on a shared
 build host that changes the host, not the container. None is needed: every leg

@@ -55,10 +55,6 @@ on:
         description: microarchitecture (x86-64-v2, znver3 or armv8-a)
         required: true
         type: string
-      allocator:
-        description: allocator (musl for base, mimalloc for 10g; it follows the profile)
-        required: true
-        type: string
       platform:
         description: docker platform (linux/amd64 or linux/arm64)
         required: true
@@ -129,7 +125,7 @@ jobs:
           fi
 
       - name: Read versions from the Dockerfile
-        run: apps/qbittorrent/hack/versions.sh "${{ inputs.allocator }}" "${{ inputs.profile }}" "${{ inputs.march }}" "${{ inputs.arch }}" "${{ inputs.lt }}" >> "${GITHUB_ENV}"
+        run: apps/qbittorrent/hack/versions.sh "${{ inputs.profile }}" "${{ inputs.march }}" "${{ inputs.arch }}" "${{ inputs.lt }}" >> "${GITHUB_ENV}"
 
       # One scheme for every tag (README, "Tags"). VARIANT is the variant's
       # name, lt<line>[-10g][-znver3], and every tag is that name with
@@ -182,7 +178,6 @@ jobs:
             --progress=plain \
             --build-arg BUILD_JOBS="${jobs}" \
             --build-arg LT_VERSION="${{ inputs.lt }}" \
-            --build-arg ALLOCATOR="${{ inputs.allocator }}" \
             --build-arg PROFILE="${{ inputs.profile }}" \
             --build-arg MARCH="${{ inputs.march }}" \
             --tag "${IMAGE}:${IMAGE_TAG}" \

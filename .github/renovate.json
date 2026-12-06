@@ -37,7 +37,7 @@
     },
     {
       "customType": "regex",
-      "description": "mimalloc, the allocator every 10g build links. The tag and the tarball's sha256 are two ARGs because Renovate cannot compute the second: a bump lands as a pull request that changes MIMALLOC_TAG alone, the Dockerfile's ADD --checksum then refuses the new tarball, and the maintainer replaces MIMALLOC_SHA256 by hand from the release before the build runs. That is the intended shape of this pull request, not a broken one. Not automerged, for the same reason: the second half of the bump is a person's.",
+      "description": "mimalloc, the allocator every build links. The tag and the tarball's sha256 are two ARGs because Renovate cannot compute the second: a bump lands as a pull request that changes MIMALLOC_TAG alone, the Dockerfile's ADD --checksum then refuses the new tarball, and the maintainer replaces MIMALLOC_SHA256 by hand from the release before the build runs. That is the intended shape of this pull request, not a broken one. Not automerged, for the same reason: the second half of the bump is a person's.",
       "managerFilePatterns": [
         "/^apps\\/qbittorrent\\/Dockerfile$/"
       ],
@@ -59,7 +59,7 @@
       "matchStrings": [
         "ARG LT_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
         "- \\{ name: lt[0-9]+\\.[0-9]+\\.[0-9]+-[a-z0-9-]+,\\s+lt: (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+),",
-        "\\n\\s+add [a-z]+ (?:base|10g) (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\\n"
+        "\\n\\s+add (?:base|10g) (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\\n"
       ],
       "depNameTemplate": "arvidn/libtorrent",
       "datasourceTemplate": "github-tags",
