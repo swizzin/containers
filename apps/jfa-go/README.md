@@ -17,9 +17,14 @@ files are embedded in the binary.
 | `sha-<12>` | `sha-0123456789ab` | no, immutable | this commit's multi-arch manifest |
 | `<version>-<arch>` | `0.6.0-amd64` | yes | a manifest input, not for pinning |
 
-No variants: one image carries every tag. Pin by digest (`@sha256:…`) when the
-image itself has to stay put; a moving tag is re-pointed by the next build. To
-ride patch releases, follow `<minor>`.
+### Variants
+
+| variant | suffix | what differs | when to pick it |
+|---|---|---|---|
+| none | — | one image carries every tag | the only choice |
+
+Pin by digest (`@sha256:…`) when the image itself has to stay put; a moving tag
+is re-pointed by the next build. To ride patch releases, follow `<minor>`.
 
 Pull the app with `docker pull ghcr.io/swizzin/jfa-go:0.6.0`.
 
@@ -53,6 +58,9 @@ badger database is `<data>/db` (`main.go:316-318`) and backups go to
 report if one is written (`log.go:14`, `exit.go:83`), and the empty
 `/tmp/goimports` directory that a linked package creates at startup. Nothing
 else is written, which is why `--read-only` and any uid:gid work.
+
+The image's `/config` is owned by `65534:65534`, so a fresh volume mounted
+there takes that owner; the app creates its own files.
 
 ### Under a path prefix
 

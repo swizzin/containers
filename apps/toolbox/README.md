@@ -15,10 +15,16 @@ no daemon and no configuration file the image needs.
 | `sha-<12>` | `sha-0123456789ab` | no, immutable | this commit's multi-arch manifest |
 | `<version>-<arch>` | `1.0.0-amd64` | yes | a manifest input, not for pinning |
 
-No variants: one image carries every tag. The version is the image's own: the
-tool set is what a release is, so it moves by hand when the set does, while
-Renovate moves each tool's own pin. Pin by digest (`@sha256:…`) when the image
-itself has to stay put; to ride patch releases, follow `<minor>`.
+### Variants
+
+| variant | suffix | what differs | when to pick it |
+|---|---|---|---|
+| none | — | one image carries every tag | the only choice |
+
+The version is the image's own: the tool set is what a release is, so it moves
+by hand when the set does, while Renovate moves each tool's own pin. Pin by
+digest (`@sha256:…`) when the image itself has to stay put; to ride patch
+releases, follow `<minor>`.
 
 ## Running it
 

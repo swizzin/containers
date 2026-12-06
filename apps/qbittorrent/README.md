@@ -12,7 +12,7 @@ container: same binary name, same `/config` layout, same environment variables.
 | `<variant>` | `lt1.2-10g` | yes, every build of that variant | the latest build of that variant, whatever qBittorrent it carries |
 | `<qbt>-<variant>` | `5.3.1-lt1.2-10g` | yes, every build of that variant on that release | the versioned tag |
 | `<qbt minor>-<variant>` | `5.3-lt1.2-10g` | yes, every build of that variant on that minor | the minor tag, patch releases included |
-| `sha-<12>-<variant>` | `sha-0123456789ab-lt1.2-10g` | no, immutable | this commit's variant, a multi-arch manifest |
+| `sha-<12>-<variant>` | `sha-0123456789ab-lt1.2-10g` | no, immutable | this commit's variant (a manifest, or the one image of a znver3 variant) |
 | `sha-<12>-<variant>-<arch>` | `sha-0123456789ab-lt2.1-amd64` | no, immutable | one architecture of it, a single image |
 
 ### Variants

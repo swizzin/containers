@@ -16,9 +16,14 @@ and nothing else.
 | `sha-<12>` | `sha-0123456789ab` | no, immutable | this commit's multi-arch manifest |
 | `<version>-<arch>` | `0.6.27-amd64` | yes | a manifest input, not for pinning |
 
-No variants: one image carries every tag. Pin by digest (`@sha256:…`) when the
-image itself has to stay put; a moving tag is re-pointed by the next build. To
-ride patch releases, follow `<minor>`.
+### Variants
+
+| variant | suffix | what differs | when to pick it |
+|---|---|---|---|
+| none | — | one image carries every tag | the only choice |
+
+Pin by digest (`@sha256:…`) when the image itself has to stay put; a moving tag
+is re-pointed by the next build. To ride patch releases, follow `<minor>`.
 
 Pull the app with `docker pull ghcr.io/swizzin/calibre-web:0.6.27`.
 
@@ -83,9 +88,9 @@ Directory*.
 For a library that is new and empty, the image ships Calibre's own empty-library
 schema at `/usr/share/calibre-web/empty-library/metadata.db`. It is generated at
 build time from Calibre v9.20.0's `resources/metadata_sqlite.sql` (pinned by tag
-and sha256 in the Dockerfile) with a generated library UUID, and the image's
-smoke test proves Calibre-Web accepts it. Copy it into the library directory
-once:
+and sha256 in the Dockerfile) with a generated library UUID; the script's own
+pragmas set the schema version and application id. The image's smoke test
+proves Calibre-Web accepts it. Copy it into the library directory once:
 
 ```sh
 cp /usr/share/calibre-web/empty-library/metadata.db /srv/calibre/metadata.db
@@ -108,9 +113,10 @@ read-only.
 ### Slim, and what a full image would take
 
 The runtime carries Python and the two libraries the app binds through ctypes
-(libmagic, ImageMagick), no build toolchain and no Calibre. Calibre's
-`ebook-convert` is the only thing the slim image gives up; a `-full` variant
-would add Calibre to the same runtime stage and change nothing else.
+(libmagic, ImageMagick), no build toolchain and no Calibre. Both libraries are
+imported behind `try`/`except`, but conversion and file-type detection need them.
+Calibre's `ebook-convert` is the only thing the slim image gives up; a `-full`
+variant would add Calibre to the same runtime stage and change nothing else.
 
 ### Process model
 
