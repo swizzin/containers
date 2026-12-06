@@ -436,6 +436,24 @@ missing=$(docker exec "${rt}" sh -c '
     && ok "mktorrent is installed" \
     || bad "mktorrent is installed (missing: ${missing})"
 
+# UnRAR runs, and the unpack plugin finds it where its conf.local.php says.
+unrar_out=$(docker exec "${rt}" unrar 2>&1 || true)
+if grep -q 'UNRAR' <<<"${unrar_out}"; then
+    ok "unrar runs"
+else
+    bad "unrar runs (got: $(head -c 120 <<<"${unrar_out}"))"
+fi
+unrar_path=$(docker exec "${php}" php -r '
+chdir("/rutorrent");
+require "php/util.php";
+require "php/which.php";
+eval(FileUtil::getPluginConf("unpack"));
+echo findEXE("unrar");
+' 2>/dev/null || true)
+[[ ${unrar_path} == '/usr/bin/unrar' ]] \
+    && ok "the unpack plugin finds unrar" \
+    || bad "the unpack plugin finds unrar (got: ${unrar_path:-nothing})"
+
 for prog in ffmpeg sox; do
     have=$(docker exec "${rt}" sh -c "command -v ${prog}" 2>/dev/null || true)
     case ${variant} in

@@ -293,9 +293,10 @@ system and no root at runtime.
 
 `php` (cli, on rTorrent's `PATH`) is the important one: the rTorrent-side
 plugins run `php` on ruTorrent's own scripts through `execute`. In both
-variants: `curl`, `gzip`, `pgrep`, `mediainfo`, `unzip` and `7zip`, plus
-`mkbrr` 1.30.0, the create plugin's default torrent builder, and `mktorrent`
-1.1 as its documented fallback. Both are set in
+variants: `curl`, `gzip`, `pgrep`, `mediainfo`, `unzip`, `7zip` and RARLAB's
+`unrar` 7.23 (from `ghcr.io/linuxserver/unrar`, the same digest qBittorrent
+uses), plus `mkbrr` 1.30.0, the create plugin's default torrent builder, and
+`mktorrent` 1.1 as its documented fallback. Both are set in
 `plugins/create/conf.local.php`; creation hashes with mkbrr rather than the
 PHP fallback. The `-full` variant adds `ffmpeg` (screenshots)
 and `sox` (spectrogram); the slim one leaves both out, and those two plugins
@@ -310,14 +311,24 @@ plugin still uses its internal hybrid writer when the hybrid box is ticked
 (`$useInternalHybrid` stays true).
 
 DumpTorrent is not shipped: its `v1.7.0` tag carries no `LICENSE` file, so the
-image does not redistribute it, and the `dump` plugin stays off. `unrar` is not
-installed either: it is non-free, and the `unpack` plugin's rar path therefore
-fails with rTorrent's own message. `7zip` is in the image but the 5.3.28
-`unpack` plugin only calls `unzip` and `unrar`; zip archives unpack, rar
-archives do not, and 7z archives are not unpacked by any bundled plugin.
+image does not redistribute it, and the `dump` plugin stays off. The `unpack`
+plugin is off by default but complete: `unzip` handles zip and RARLAB's
+`unrar` handles rar (`plugins/unpack/conf.local.php` names it). `7zip` is in
+the image but the 5.3.28 `unpack` plugin only calls `unzip` and `unrar`, so 7z
+archives are not unpacked by any bundled plugin.
 
 The one third-party plugin is `fixdate` (MIT), shipped off; it restores the
 Added/Created dates `seedingtime` needs when a session predates it.
+
+| program | source | licence |
+|---|---|---|
+| `mkbrr` | [autobrr/mkbrr](https://github.com/autobrr/mkbrr) v1.30.0 | GPL-2.0-or-later |
+| `mktorrent` | [pobrn/mktorrent](https://github.com/pobrn/mktorrent) v1.1 | GPL-2.0-or-later |
+| `unrar` | `ghcr.io/linuxserver/unrar` (RARLAB 7.23) | freeware |
+
+RARLAB's UnRAR is freeware: it may be used to handle RAR archives without
+charge, but not to develop a RAR-compatible archiver or re-create the RAR
+compression algorithm. This image only extracts RAR archives.
 
 Not shipped, and not recommended as additions: `filemanager` (no licence, and
 s5n already has FileBrowser) and `fileshare` (public share links, which behind
@@ -465,7 +476,7 @@ docker build --build-arg APP_VERSION=5.3.28 --build-arg IMAGE_VARIANT=full \
 apps/rtorrent/test.sh rtorrent:full
 ```
 
-The images are **115 MB** (`slim`) and **255 MB** (`full`) on amd64, down
+The images are **116 MB** (`slim`) and **256 MB** (`full`) on amd64, down
 from a single 778 MB Debian image: Country GeoIP instead of City takes 114 MB
 off, Alpine and the split into two variants take the rest, and mkbrr and
 mimalloc add about 18 MB to each. Both are built on Alpine
@@ -483,7 +494,8 @@ without an XML-RPC fault, that the `httprpc` endpoint and the geoip plugin
 answer, that the extra themes are present, that `ffmpeg`/`sox` are in `-full`
 and absent from `slim`, that neither container logged `Method '...' not
 defined`, that `conf/` is not served, that the create plugin makes a torrent with mkbrr whose
-piece length is the requested one, that every process is uid 12345, that
+piece length is the requested one, that `unrar` runs and the unpack plugin
+finds it, that every process is uid 12345, that
 both sockets are `0660`, and that nothing was written outside `/config` and
 `/tmp`.
 
@@ -492,7 +504,9 @@ The build pins the rTorrent and libtorrent tarballs by version and sha256
 `LIBTORRENT_SHA256`), c-ares and curl the same way, the ruTorrent tarball by
 `APP_VERSION` and `RUTORRENT_SHA256`, mkbrr, mktorrent, mimalloc, the four
 theme sets and fixdate by version and sha256, the DB-IP database by month and
-sha256, and the Alpine and Go base images by digest. A release-pair bump is two
+sha256, and the Alpine, Go and unrar base images by digest. The unrar digest is
+the same one qBittorrent pins, and the existing base-image Renovate rule moves
+both Dockerfiles together. A release-pair bump is two
 versions and three values; Renovate bumps the versions and the sha256s are
 replaced by hand, the same as the qBittorrent image's pins.
 
@@ -508,5 +522,6 @@ there by version and sha256.
 The extras keep their own licences, recorded in the tables above: Dracula
 (MIT), ModernUI (GPL-3.0), Material3 (GPL-3.0), club-QuickBox (Unlicense),
 fixdate (MIT), mktorrent (GPL-2.0-or-later), mkbrr (GPL-2.0-or-later),
-c-ares (MIT), mimalloc (MIT) and curl (curl licence). IP geolocation data is DB-IP Lite,
+c-ares (MIT), mimalloc (MIT), curl (curl licence) and RARLAB's UnRAR
+(freeware, from the linuxserver/unrar image). IP geolocation data is DB-IP Lite,
 **CC BY 4.0**, attributed to [DB-IP](https://db-ip.com).

@@ -40,6 +40,8 @@ ARG ALPINE_IMAGE=docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be344
 # mkbrr is Go, and its go.mod asks for a newer Go than Alpine's package, so it
 # is built in the upstream toolchain image, pinned by digest.
 ARG GOLANG_IMAGE=docker.io/library/golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+# The one unrar every image here carries: qBittorrent copies the same digest.
+ARG UNRAR_IMAGE=ghcr.io/linuxserver/unrar@sha256:48c0ce2609bb3c35764956bbd9395e95b177421e3c74b3628c3676029f24f2e0
 
 # mkbrr, the create plugin's default torrent builder, built from the release's
 # source. A global ARG because the Go stage and the build stage both read it.
@@ -286,6 +288,10 @@ RUN set -eux; \
         -ldflags "-s -w -X main.version=v${MKBRR_VERSION}" \
         -o /out/mkbrr .
 
+# RARLAB's unrar, from the same pinned image qBittorrent uses. Its Alpine build
+# is static, so it runs here as it is.
+FROM --platform=${TARGETPLATFORM} ${UNRAR_IMAGE} AS unrar
+
 FROM ${ALPINE_IMAGE}
 
 ARG APP_VERSION
@@ -305,9 +311,8 @@ ENV HOME=/config
 # it), with the extensions ruTorrent asks for: json and pcre are built in;
 # curl, mbstring, xml, simplexml and sqlite3 are the recommended set its
 # plugins use, with phar for the bundled GeoIP reader. mediainfo, unzip, 7zip
-# and pgrep are the programs the bundled plugins call. No unrar: it is
-# non-free and the unpack plugin simply refuses rar archives (README).
-# ffmpeg and sox are the -full variant's.
+# and pgrep are the programs the bundled plugins call; unrar comes from the
+# image above. ffmpeg and sox are the -full variant's.
 # hadolint ignore=DL3018
 RUN set -eux; \
     apk add --no-cache \
@@ -323,6 +328,7 @@ RUN set -eux; \
 COPY --from=build /usr/local/bin/rtorrent /usr/local/bin/rtorrent
 COPY --from=build /usr/local/bin/mktorrent /usr/local/bin/mktorrent
 COPY --from=mkbrr /out/mkbrr /usr/local/bin/mkbrr
+COPY --from=unrar /usr/bin/unrar-alpine /usr/bin/unrar
 COPY --from=build /usr/local/lib/libtorrent.so* /usr/local/lib/
 # The c-ares build of libcurl, which rTorrent and libtorrent link and PHP's
 # curl extension loads (the soname is libcurl.so.4 like the distro's).
@@ -359,6 +365,7 @@ COPY rutorrent.local.php /app/rutorrent/conf/config.local.php
 COPY plugins.ini /app/rutorrent/conf/plugins.ini
 COPY create-conf.local.php /app/rutorrent/plugins/create/conf.local.php
 COPY geoip-conf.local.php /app/rutorrent/plugins/geoip/conf.local.php
+COPY unpack-conf.local.php /app/rutorrent/plugins/unpack/conf.local.php
 COPY rtorrent.rc.example /app/rtorrent.rc.example
 COPY php-fpm.conf /etc/php84/php-fpm.conf
 COPY www.conf /etc/php84/php-fpm.d/www.conf
