@@ -25,6 +25,7 @@ Every image here follows one rule, and it is what the chart's Pod Security
 | [`ghcr.io/swizzin/jfa-go`](apps/jfa-go/README.md) | jfa-go 0.6.0, the page that invites people onto a Jellyfin server | `0.6.0`, `0.6`, `latest`, `sha-<12>` |
 | [`ghcr.io/swizzin/deluge`](apps/deluge/README.md) | Deluge 2.2.0, headless: the daemon and the web UI from one image, on libtorrent 2.1.3 (default) or 1.2.20 | `2.2.0`, `2.2`, `latest`, `sha-<12>`, `2.2.0-lt2.1.3`, `2.2.0-lt1.2.20`, `sha-<12>-lt<version>` |
 | [`ghcr.io/swizzin/toolbox`](apps/toolbox/README.md) | Seedbox command-line tools at a shell: mkbrr, rtcontrol, ffmpeg, mkvtoolnix, par2, rclone, unrar and the usual inspection tools | `1.0.0`, `1.0`, `latest`, `sha-<12>` |
+| [`ghcr.io/swizzin/rtorrent`](apps/rtorrent/README.md) | rTorrent 0.16.29 on libtorrent 0.16.29, with ruTorrent 5.3.28 and PHP-FPM, in one image run as two containers | `5.3.28`, `5.3`, `latest`, `sha-<12>` |
 
 qBittorrent's tags carry the libtorrent line, the profile and the CPU target
 because those are build axes of that image; the simple apps have none, so their
