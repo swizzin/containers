@@ -1,0 +1,57 @@
+#!/bin/sh
+# Print the toolbox's tools, one line each: the name and what it is for.
+#
+# This is the same list the login banner shows, and it is the only place the
+# image says what it carries; the README's table is the long form.
+
+cat <<'EOF'
+Torrents
+  mkbrr           create, inspect and modify .torrent files
+  rtcontrol       list and control rTorrent torrents (RTORRENT_RPC_URL)
+  rtxmlrpc        call rTorrent's XML-RPC methods directly
+  mktor, chtor    create a torrent and change one's metadata
+  lstor           print a .torrent file's contents
+  pyroadmin       rTorrent administration over RPC
+  par2            create and verify PAR2 recovery sets
+
+Media
+  mediainfo       technical and tag metadata of a media file
+  ffmpeg          convert media, and show what a stream contains
+  ffprobe         show a media file's streams and format
+  mkvmerge        mux and remux Matroska files
+  mkvextract      extract tracks from a Matroska file
+  mkvinfo         show a Matroska file's element tree
+  mkvpropedit     edit a Matroska file's tags and tracks in place
+  sox             convert and process audio
+  flac, metaflac  encode and decode FLAC, and edit its tags
+  magick          convert, resize and identify images
+
+Archives
+  7z              create and extract 7z, zip and tar archives
+  unzip           list and extract zip archives
+  unrar           list and extract RAR archives
+  zstd, xz        compress and decompress with zstd and xz
+
+Transfer
+  rclone          copy files to and from cloud storage
+  rsync           copy files locally or over ssh
+  lftp            FTP, SFTP and HTTP client
+  aria2c          download HTTP, FTP and BitTorrent in parallel
+  curl, wget      fetch URLs
+  ssh, scp, sftp  secure shell, copy and file transfer
+
+Inspect
+  jq, yq          query and edit JSON and YAML
+  sqlite3         SQLite database shell
+  ncdu            disk usage browser
+  htop, btop      process and resource monitors
+  tree, fd, rg    show a directory tree, find files, search text
+  file            identify a file's type
+  less            page through a file
+
+Shell
+  bash, tmux      shell and terminal multiplexer
+  git             version control
+  nano, vim       text editors
+  python3         Python interpreter
+EOF

@@ -1,0 +1,19 @@
+# pyrosimple's settings, as a starting point for the toolbox's rtcontrol and
+# rtxmlrpc. Copy it to $HOME/.config/pyrosimple/config.toml (or point PYRO_CONF
+# at a copy) and it is read on the next run.
+#
+# The connection URL is not needed here: the image's rtcontrol and rtxmlrpc take
+# it from RTORRENT_RPC_URL, which the s5n chart sets to the rtorrent container's
+# /RPC2 path. Setting it in this file instead overrides the environment:
+#
+# SCGI_URL = "http://rtorrent:8000/RPC2"
+
+# Named announce URLs. `rtcontrol -a <alias>` selects torrents by tracker alias,
+# and `mktor -a <alias>` fills in a create form's announce list.
+[ALIASES]
+# example = ["https://tracker.example/announce"]
+
+# What rtcontrol prints when no format is named on the command line, and the
+# shapes the other tools use for one torrent.
+[FORMATS]
+# short = "{{d.name}} {{d.size|sz}} {{d.done|int}}%"

@@ -1,0 +1,7 @@
+# Toolbox, built by .github/workflows/apps.yml. The version is the image's own,
+# not a tool's: the tool set is what a release is, so it moves by hand when the
+# set does. Renovate bumps the tools' own pins in the Dockerfile, and a rebuild
+# of a changed Dockerfile is what publishes it.
+name: toolbox
+description: Command-line tools for a seedbox shell: torrents, media, archives, transfer, inspection
+version: "1.0.0"
