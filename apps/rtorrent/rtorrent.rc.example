@@ -1,0 +1,59 @@
+# rTorrent configuration for this image: the default command imports this file
+# and the smoke test runs it. The chart ships its own rc; the keys here are the
+# ones that one must set too (README, "The rc the chart ships").
+
+# The image is built --without-ncurses, so the display is a stub, and daemon
+# mode keeps rTorrent in the foreground with no terminal. It is not a fork:
+# tini's child stays rTorrent.
+system.daemon.set = true
+
+# Files rTorrent creates (session entries, downloads) are group-read/write and
+# world-readable, the seedbox default.
+system.umask.set = 0022
+
+# The RPC socket. PHP-FPM dials it for ruTorrent and the web tier's /RPC2 route
+# passes the Arrs' XML-RPC to it; no TCP port ever carries it. 0660 is the
+# group every container in the pod runs with.
+network.scgi.open_local = /run/rtorrent/rpc.sock
+execute.nothrow = chmod,0660,/run/rtorrent/rpc.sock
+
+# rTorrent does not create its session directory; this example does, so a run
+# against an empty /config works. The chart creates it for its own rc.
+execute.nothrow = mkdir,-p,/config/sessions
+session.path.set = /config/sessions
+
+# The data contract: one claim at /data, one directory per category. The chart
+# creates the category directories; this is the default one.
+directory.default.set = /data/downloads/rtorrent
+
+# Peers, uploads and rates. -1 for the seed limits means "the same as
+# downloading"; 0 for a rate means unlimited.
+throttle.min_peers.normal.set = 1
+throttle.max_peers.normal.set = 100
+throttle.min_peers.seed.set = 1
+throttle.max_peers.seed.set = 50
+throttle.max_uploads.set = 15
+throttle.global_down.max_rate.set_kb = 0
+throttle.global_up.max_rate.set_kb = 0
+
+# DHT and peer exchange for torrents that allow them; private torrents ignore
+# both. Hashing a finished torrent is the check that its data is intact before
+# it seeds.
+dht.mode.set = auto
+protocol.pex.set = yes
+pieces.hash.on_completion.set = yes
+
+# Incoming encryption is offered but not required, which is what public
+# trackers expect; a private tracker that requires it overrides this.
+protocol.encryption.set = allow_incoming,try_outgoing,enable_retry
+
+# Incoming peer connections. The chart exposes the same port on the pod.
+# These are the canonical 0.16 names; network.port_range and network.port_random
+# are deprecated aliases that 0.16.18 removed from a build launched without -D.
+network.listen.port.range.set = 51413-51413
+network.listen.port.random.set = no
+
+# rTorrent's errors go to the container's log, which is what a pod collects.
+# Add groups ("torrent", "tracker", ...) to this list to see more.
+log.open_file = "rtorrent", /proc/self/fd/1
+log.add_output = "errors", "rtorrent"

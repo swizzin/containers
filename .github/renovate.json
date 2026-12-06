@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Every pin this repository carries. Two kinds of bump may merge themselves and the rest wait. The base images the Dockerfiles pull are the exceptions: the qBittorrent stages' Alpine and unrar and the simple apps' Python base. qbittorrent-build.yml proves the first two on main before any tag moves (every leg builds, runs apps/qbittorrent/hack/verify-binary.sh and smoke.sh, and pushes only after both pass), and apps-pull-request.yml builds and smoke-tests each simple app on the pull request itself, so a Python base that does not work fails there. Everything rendered into an image (qBittorrent, libtorrent, OpenSSL, mimalloc, the build script, Calibre-Web, Calibre's empty-library schema, the GitHub Actions) is a pull request for the maintainer: several of those pins need an edit Renovate cannot make (a libtorrent patch pair regenerated from the new tag, the sha256 of a source tarball). Merging is Renovate's, after the checks on the branch are green (platformAutomerge is off): GitHub's own auto-merge merges the moment a pull request is mergeable, and not every check on this repository is required. The base images are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
+  "description": "Every pin this repository carries. Two kinds of bump may merge themselves and the rest wait. The base images the Dockerfiles pull are the exceptions: the Alpine and unrar images qBittorrent and rtorrent share, and the simple apps' Python base. qbittorrent-build.yml proves the first two on main before any tag moves (every leg builds, runs apps/qbittorrent/hack/verify-binary.sh and smoke.sh, and pushes only after both pass), and apps-pull-request.yml builds and smoke-tests each simple app on the pull request itself, so a Python base that does not work fails there. Everything rendered into an image (qBittorrent, libtorrent, OpenSSL, mimalloc, the build script, Calibre-Web, Calibre's empty-library schema, rTorrent's release pair with its curl and c-ares, ruTorrent, mkbrr, mktorrent, the GitHub Actions) is a pull request for the maintainer: several of those pins need an edit Renovate cannot make (a libtorrent patch pair regenerated from the new tag, the sha256 of a source tarball). Merging is Renovate's, after the checks on the branch are green (platformAutomerge is off): GitHub's own auto-merge merges the moment a pull request is mergeable, and not every check on this repository is required. The base images are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
   "extends": [
     "config:recommended"
   ],
@@ -218,6 +218,183 @@
       ],
       "depNameTemplate": "pyrosimple",
       "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "rTorrent's release pair. The rTorrent release publishes both the rtorrent and the libtorrent tarball at one version, so RTORRENT_VERSION names both URLs and a bump is one version plus two hand-replaced sha256s (the ADD --checksum refuses the new files until they are). It stays on the 0.16 line: a 1.0 would be a new configuration surface and a deliberate move, not a patch release to follow. Not automerged: a release is a build and a read of its NEWS.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG RTORRENT_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
+        "ARG LIBTORRENT_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "rakshasa/rtorrent",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "c-ares, which libcurl is built against so the HTTP tracker path resolves asynchronously. The version is bumped here and the ADD --checksum refuses the new tarball until the maintainer replaces CARES_SHA256. Not automerged, for that reason.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG CARES_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "c-ares/c-ares",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "mimalloc, linked into rTorrent as an object. The tag and the tarball's sha256 are two ARGs because Renovate cannot compute the second: a bump changes the tag alone and the ADD --checksum refuses the new archive until MIMALLOC_SHA256 is replaced by hand. Not automerged, for that reason.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG MIMALLOC_TAG=(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "microsoft/mimalloc",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "curl, whose source is pinned by version and the tarball's sha256 and built here with c-ares. curl's git tags are underscore-separated (curl-8_23_0), which no Renovate versioning parses against the dotted version the ARG holds, so the version is read from curlimages/curl, the official image built from the same release. The ADD --checksum refuses a new tarball until CURL_SHA256 is replaced by hand. Not automerged.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG CURL_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "curlimages/curl",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "mktorrent, the create plugin's external torrent builder. The tag is pinned by version and the tarball by sha256, so a bump changes the version alone and the ADD --checksum refuses the new archive until the maintainer replaces MKTORRENT_SHA256. Not automerged, for that reason.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG MKTORRENT_VERSION=(?<currentValue>[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)"
+      ],
+      "depNameTemplate": "pobrn/mktorrent",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "mkbrr, the create plugin's default torrent builder, built from the release's source. The tag and the source tarball's sha256 are two ARGs because Renovate cannot compute the second: a bump changes the tag alone and the ADD --checksum refuses the new archive until MKBRR_SHA256 is replaced by hand, the same shape as the mktorrent pin. Not automerged, for that reason.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG MKBRR_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "autobrr/mkbrr",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "ruTorrent itself, from its release tags. apps/rtorrent/metadata.yaml's version is the one place it lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION and tag the image with it, and the Dockerfile checksums the tarball beside it. It stays on the 5.x line. Not automerged: a release is a new tree and a build to read.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/metadata\\.yaml$/"
+      ],
+      "matchStrings": [
+        "\\nversion: \"(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
+      "depNameTemplate": "Novik/ruTorrent",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "The nginx image apps/rtorrent/test.sh runs as its web-tier fixture, pinned by tag and digest. It is not part of the published image, but it is a subject the test makes claims about, so a bump is a digest Renovate can propose and the pull request's build proves.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/test\\.sh$/"
+      ],
+      "matchStrings": [
+        "nginx_image=docker\\.io/nginxinc/nginx-unprivileged:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "depNameTemplate": "docker.io/nginxinc/nginx-unprivileged",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The four third-party theme sets and the one third-party plugin, each pinned by version and archive sha256; a bump changes the version alone, the ADD --checksum refuses the new archive until the sha256 is replaced by hand, and the group puts the set in one pull request so its licences are read together.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG DRACULA_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "dracula/rutorrent",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v?(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG MODERNUI_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "blu3bird23/ruTorrent-ModernUI",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v?(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG MATERIAL3_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "sheriffmarley/ruTorrent-Material3",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v?(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG QUICKBOX_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "QuickBox/club-QuickBox",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v?(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG FIXDATE_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "noctuum/rutorrent-plugin-fixdate",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v?(?<version>.*)$",
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
@@ -289,6 +466,46 @@
         "microsoft/mimalloc"
       ],
       "groupName": "mimalloc"
+    },
+    {
+      "description": "The rTorrent release pair stays on the 0.16 series: 0.16 carries the bundled UDNS resolver and the XML-RPC tinyxml2 backend this image is configured for, and a new major is a configuration surface to read, not a version to follow. Within 0.16 only a patch release moves.",
+      "matchDepNames": [
+        "rakshasa/rtorrent"
+      ],
+      "allowedVersions": "/^0\\.16\\.\\d+$/"
+    },
+    {
+      "description": "mimalloc is one pin across the images that link it (qBittorrent's 10g profiles and rTorrent), so one pull request moves both, and each image's build and liveness check is the proof. It is not automerged: a new allocator is a build to read on both architectures.",
+      "matchDepNames": [
+        "microsoft/mimalloc"
+      ],
+      "groupName": "mimalloc"
+    },
+    {
+      "description": "ruTorrent stays on the 5.x line in the same way: a major release is a new UI and a new tree to read, and this image's config.local.php names its settings.",
+      "matchDepNames": [
+        "Novik/ruTorrent"
+      ],
+      "allowedVersions": "/^5\\.\\d+\\.\\d+$/"
+    },
+    {
+      "description": "One pull request for rtorrent and ruTorrent: the pins are released together or only make sense together, and the image's own build and test.sh on the pull request are the compatibility gate.",
+      "matchDepNames": [
+        "rakshasa/rtorrent",
+        "Novik/ruTorrent"
+      ],
+      "groupName": "rtorrent and ruTorrent"
+    },
+    {
+      "description": "One pull request for rtorrent themes and plugins: the pins are released together or only make sense together, and the image's own build and test.sh on the pull request are the compatibility gate.",
+      "matchDepNames": [
+        "dracula/rutorrent",
+        "blu3bird23/ruTorrent-ModernUI",
+        "sheriffmarley/ruTorrent-Material3",
+        "QuickBox/club-QuickBox",
+        "noctuum/rutorrent-plugin-fixdate"
+      ],
+      "groupName": "rtorrent themes and plugins"
     }
   ]
 }
