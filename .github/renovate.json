@@ -410,6 +410,19 @@
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v?(?<version>.*)$",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Renovate's own config validator, which pull-request.yml runs against this file. The version is pinned so a check that passed yesterday passes today; a bump is a new rule set to validate against, and its own pull request runs it. Automerged: the check either passes on the bump's pull request or the pull request shows why.",
+      "managerFilePatterns": [
+        "/^\\.github\\/workflows\\/pull-request\\.yml$/"
+      ],
+      "matchStrings": [
+        "RENOVATE_VERSION: (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "renovate",
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
@@ -529,6 +542,19 @@
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-ls(?<build>\\d+)$",
       "groupName": "unrar",
       "automerge": false
+    },
+    {
+      "description": "The config validator pin: automerged once its own pull request's checks pass.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "renovate"
+      ],
+      "matchDatasources": [
+        "npm"
+      ],
+      "automerge": true
     }
   ]
 }
