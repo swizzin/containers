@@ -1,18 +1,7 @@
 # syntax=docker/dockerfile:1.7
 #
-# Calibre-Web, the web front end for a Calibre library.
-#
-# Built from the upstream release on PyPI, pinned by version and by the
-# sha256 of the source archive. This is the slim variant: Calibre's
-# ebook-convert is not installed, so format conversion is unavailable. A
-# `-full` variant would add Calibre here and nothing else in the runtime stage
-# has to change for it.
-#
-# The version is not defaulted: the generic workflows read it from
-# metadata.yaml and pass APP_VERSION, so a hand build passes it too (README).
-# The runtime carries Python and the two libraries the app binds through
-# ctypes (libmagic, ImageMagick), no build toolchain and no shell entrypoint:
-# tini is PID 1 and starts `cps` directly.
+# Calibre-Web from the pinned PyPI release; README.md has the runtime contract,
+# the design notes and the pins.
 
 ARG PYTHON_IMAGE=docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
@@ -23,9 +12,8 @@ ARG APP_VERSION
 # both values together: the URL names APP_VERSION, the checksum is the file's.
 ARG CALIBREWEB_SHA256=6978e6143aedddf59d6709a060d1320159c17b7c986bec1878a6bd75f252f629
 
-# Calibre's own empty-library schema. The app cannot create a library, so the
-# image ships what `metadata_sqlite.sql` describes, from the pinned Calibre tag
-# (a Calibre-created library is the supported way to add books to one).
+# Calibre's empty-library schema, from the pinned Calibre tag; the app cannot
+# create a library itself.
 ARG CALIBRE_TAG=v9.20.0
 ARG CALIBRE_SHA256=3503d771a142fcfb2c4461b4346ee0b53b95b117209240d40f264c1c1218225f
 
@@ -37,11 +25,8 @@ LABEL org.opencontainers.image.source="https://github.com/swizzin/containers" \
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# python-magic binds libmagic; Wand binds ImageMagick's wand library (both are
-# imported behind try/except, but cover conversion and file-type detection need
-# them). tini is PID 1. Package versions are not pinned: the base image's
-# Debian release branch supplies them at build time and the pushed digest
-# records the set a build got.
+# python-magic binds libmagic and Wand binds ImageMagick; tini is PID 1. Package
+# versions come from the base image's Debian branch at build time.
 # hadolint ignore=DL3008
 RUN set -eux; \
     apt-get update; \
@@ -55,8 +40,7 @@ ADD --checksum=sha256:${CALIBREWEB_SHA256} \
     https://pypi.org/packages/source/c/calibreweb/calibreweb-${APP_VERSION}.tar.gz \
     /tmp/calibreweb.tar.gz
 
-# The sdist is the pinned release; its dependencies resolve from PyPI at build
-# time within the ranges it declares, and the image's digest records them.
+# The sdist's dependencies resolve from PyPI within the ranges it declares.
 RUN set -eux; \
     pip install --no-cache-dir /tmp/calibreweb.tar.gz; \
     rm -f /tmp/calibreweb.tar.gz
@@ -69,8 +53,8 @@ ADD --checksum=sha256:${CALIBRE_SHA256} \
     https://raw.githubusercontent.com/kovidgoyal/calibre/${CALIBRE_TAG}/resources/metadata_sqlite.sql \
     /tmp/metadata_sqlite.sql
 
-# The empty library is a Calibre database with Calibre's schema and library id;
-# the script's own pragmas set the schema version and application id.
+# A Calibre database with Calibre's schema and a generated library id; the
+# script's own pragmas set the schema version and application id.
 RUN set -eux; \
     install -d -m 0755 /usr/share/calibre-web/empty-library; \
     python -c "import sqlite3, pathlib, uuid; \
@@ -83,9 +67,9 @@ db.close()"; \
 
 RUN install -d -o 65534 -g 65534 -m 0755 /config
 
-# The app reads CALIBRE_DBPATH for app.db and gdrive.db, and CACHE_DIRECTORY for
-# its thumbnail/cache tree, which would otherwise default inside the
-# read-only site-packages. HOME keeps anything else out of the root filesystem.
+# CALIBRE_DBPATH holds app.db and gdrive.db, CACHE_DIRECTORY the thumbnail cache
+# (by default inside the read-only site-packages); HOME keeps the rest out of
+# the root filesystem.
 ENV HOME=/config \
     CALIBRE_DBPATH=/config \
     CACHE_DIRECTORY=/config/cache \

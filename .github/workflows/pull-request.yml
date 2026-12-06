@@ -88,7 +88,7 @@ jobs:
           # has both, so they are found rather than globbed.
           mapfile -t app_scripts < <(find apps -type f \
             \( -name test.sh -o -name entrypoint.sh \) | sort)
-          shellcheck hack/*.sh apps/*/hack/*.sh apps/qbittorrent/qbt-unpack \
+          shellcheck hack/*.sh apps/*/hack/*.sh apps/qbittorrent/conf/qbt-unpack \
             "${app_scripts[@]}"
 
       - name: hadolint
@@ -357,5 +357,14 @@ jobs:
               printf 'apps/%s/metadata.yaml has an invalid version: %s\n' "${app}" "${version}" >&2
               exit 1
             fi
+            # The description is the package page's text: it names the tag
+            # scheme and the variants, in 512 characters.
+            description=$(hack/app-description.sh "${app}")
+            if (( ${#description} > 512 )); then
+              printf 'apps/%s/metadata.yaml description is %d characters, over 512\n' \
+                "${app}" "${#description}" >&2
+              exit 1
+            fi
+            hack/app-licenses.sh "${app}" >/dev/null
             printf 'app ok: %s %s\n' "${app}" "${version}"
           done

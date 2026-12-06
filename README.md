@@ -3,6 +3,23 @@
 The container images [s5n](https://github.com/swizzin/s5n) runs, built from
 source and published to `ghcr.io/swizzin/`.
 
+You're looking at one image of this repo — its own docs:
+
+| package | what it is | tags | variants |
+|---|---|---|---|
+| [`qbittorrent`](apps/qbittorrent/README.md) | qBittorrent 5.3.1 on libtorrent 1.2.20 or 2.1.3, static musl, in a default and a `10g` profile across amd64 and arm64 | `latest`, `<variant>`, `<qbt>-<variant>`, `<qbt minor>-<variant>`, `sha-<12>-<variant>[-<arch>]` | `lt1.2`, `lt1.2-10g`, `lt1.2-10g-znver3`, `lt2.1`, `lt2.1-10g`, `lt2.1-10g-znver3` |
+| [`calibre-web`](apps/calibre-web/README.md) | Calibre-Web 0.6.27, the web interface for a Calibre library | `<version>`, `<minor>`, `latest`, `sha-<12>` | none |
+| [`jfa-go`](apps/jfa-go/README.md) | jfa-go 0.6.0, the page that invites people onto a Jellyfin server | `<version>`, `<minor>`, `latest`, `sha-<12>` | none |
+| [`deluge`](apps/deluge/README.md) | Deluge 2.2.0, headless: the daemon and the web UI from one image, on libtorrent 2.1.3 (default) or 1.2.20 | `<version>`, `<minor>`, `latest`, `<version>-<variant>`, `sha-<12>[-<variant>]` | `lt2.1.3` (default), `lt1.2.20` |
+| [`toolbox`](apps/toolbox/README.md) | Seedbox command-line tools at a shell: mkbrr, rtcontrol, ffmpeg, mkvtoolnix, par2, rclone, unrar and the usual inspection tools | `<version>`, `<minor>`, `latest`, `sha-<12>` | none |
+| [`rtorrent`](apps/rtorrent/README.md) | rTorrent 0.16.29 on libtorrent 0.16.29, with ruTorrent 5.3.28 and PHP-FPM, in one image run as two containers | `<version>`, `<minor>`, `latest`, `sha-<12>`, `<version>-slim`, `<version>-full` | `slim`, `full` |
+
+A moving tag (`latest`, a version, a minor) is re-pointed by every build of that
+variant; an immutable tag (`sha-…`) is created once and never re-pushed. Each
+app's README has the exact tag and variant tables and says how to pin by digest.
+
+## Every image
+
 Every image here follows one rule, and it is what the chart's Pod Security
 `restricted` namespace requires:
 
@@ -15,23 +32,6 @@ Every image here follows one rule, and it is what the chart's Pod Security
   space under `/tmp`, and the root filesystem is read-only;
 - **no secrets in the image:** the first-run credentials and configuration are
   the deploying tool's job.
-
-## Images
-
-| image | what it is | tags |
-|---|---|---|
-| [`ghcr.io/swizzin/qbittorrent`](apps/qbittorrent/README.md) | qBittorrent 5.3.1 on libtorrent 1.2.20 or 2.1.3, static musl, in a default and a `10g` profile across amd64 and arm64 | `<qbt>-lt<line>[-10g][-znver3]`, `<qbt minor>-…`, `sha-<12>-…` (see the app's README) |
-| [`ghcr.io/swizzin/calibre-web`](apps/calibre-web/README.md) | Calibre-Web 0.6.27, the web interface for a Calibre library | `0.6.27`, `0.6`, `latest`, `sha-<12>` |
-| [`ghcr.io/swizzin/jfa-go`](apps/jfa-go/README.md) | jfa-go 0.6.0, the page that invites people onto a Jellyfin server | `0.6.0`, `0.6`, `latest`, `sha-<12>` |
-| [`ghcr.io/swizzin/deluge`](apps/deluge/README.md) | Deluge 2.2.0, headless: the daemon and the web UI from one image, on libtorrent 2.1.3 (default) or 1.2.20 | `2.2.0`, `2.2`, `latest`, `sha-<12>`, `2.2.0-lt2.1.3`, `2.2.0-lt1.2.20`, `sha-<12>-lt<version>` |
-| [`ghcr.io/swizzin/toolbox`](apps/toolbox/README.md) | Seedbox command-line tools at a shell: mkbrr, rtcontrol, ffmpeg, mkvtoolnix, par2, rclone, unrar and the usual inspection tools | `1.0.0`, `1.0`, `latest`, `sha-<12>` |
-| [`ghcr.io/swizzin/rtorrent`](apps/rtorrent/README.md) | rTorrent 0.16.29 on libtorrent 0.16.29, with ruTorrent 5.3.28 and PHP-FPM, in one image run as two containers; `slim` or `full` (ffmpeg, sox) | `5.3.28`, `5.3`, `latest`, `sha-<12>`, `<version>-slim`, `<version>-full` |
-
-qBittorrent's tags carry the libtorrent line, the profile and the CPU target
-because those are build axes of that image; the simple apps have none, so their
-tags are the upstream version, its minor, `latest` and the commit. A moving tag
-(`latest`, a version, a minor) is re-pointed by every build of that variant; an
-immutable tag (`sha-…`) is created once and never re-pushed.
 
 ## Verifying a published image
 
@@ -69,10 +69,13 @@ cosign verify \
 
 ## Layout
 
-One directory per image, `apps/<name>/`, holding its Dockerfile, its
-`metadata.yaml` (the upstream version Renovate bumps), its `test.sh` (the
-smoke test the generic workflows run) and its README. qBittorrent predates the
-layout and keeps its own: its Dockerfile, `patches/`, `hack/` and workflow
+One directory per image, `apps/<name>/`, holding its Dockerfile, its `conf/`
+(configuration and helper scripts copied into the image), its `patches/` (build
+patches, one README row each), its `metadata.yaml` (the upstream version
+Renovate bumps and the package description), its `test.sh` (the smoke test the
+generic workflows run), its `testdata/` if the test has fixtures, and its
+README. qBittorrent predates the layout and keeps its own build: its Dockerfile,
+`conf/`, `patches/`, `hack/` and workflows
 (`.github/workflows/qbittorrent-*.yml`) are unchanged in substance, because its
 build is a compile matrix rather than a single base image.
 

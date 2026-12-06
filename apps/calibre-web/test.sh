@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
-# Smoke test a built Calibre-Web image.
-#
-#   apps/calibre-web/test.sh <image>
-#
-# Runs the image the way the chart does: a read-only root filesystem, an
-# arbitrary non-root uid (not the image's default user), tmpfs /tmp and an empty
-# /config. Then checks that the app answers, that it created its app database
-# and cache under /config only, that the shipped empty Calibre library is one
-# Calibre-Web accepts, and that PID 1 and the app run as the given user.
-# Prints PASS at the end.
+# Smoke test a built Calibre-Web image: apps/calibre-web/test.sh <image>.
+# Runs it read-only as an arbitrary uid and checks the app, its writes and the
+# shipped empty library. Prints PASS at the end.
 
 set -euo pipefail
 

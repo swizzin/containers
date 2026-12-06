@@ -1,17 +1,10 @@
 #!/usr/bin/env bash
-# Smoke test a built jfa-go image.
+# Smoke test a built jfa-go image: apps/jfa-go/test.sh <image>.
+# Runs it read-only as an arbitrary uid and checks the first-run setup page, the
+# embedded frontend, PID 1 and the one write under /config. Prints PASS at the end.
 #
-#   apps/jfa-go/test.sh <image>
-#
-# Runs the image the way a deployment does: a read-only root filesystem, an
-# arbitrary non-root uid (not the image's default user), tmpfs /tmp and an empty
-# /config. Then checks that the first-run setup page answers, that the app kept
-# its one write under /config, that its embedded frontend is served, and that
-# PID 1 and the app run as the given user. Prints PASS at the end.
-#
-# The image has no shell (distroless), so the app is observed from outside: the
-# published port is probed with the host's curl, and the process through
-# `docker top`, which reads the daemon's own process table.
+# The image has no shell (distroless), so it is observed from outside: the
+# published port is probed with the host's curl, the process through `docker top`.
 
 set -euo pipefail
 

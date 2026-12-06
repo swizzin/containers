@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
-# Smoke test a built toolbox image.
-#
-#   apps/toolbox/test.sh <image>
-#
-# Runs the image the way the chart does: a read-only root filesystem, an
-# arbitrary non-root uid (not the image's default user), tmpfs /tmp, an empty
-# writable $HOME and the fixtures bind-mounted read-only. Then checks that every
-# tool answers its version, that mkbrr creates and inspects a torrent in /tmp,
-# that 7z, unzip and unrar list a fixture archive, that par2 makes and verifies
-# a recovery set, that pyrosimple takes its URL from RTORRENT_RPC_URL, and that
-# a login shell shows the tool list. Prints PASS at the end.
+# Smoke test a built toolbox image: apps/toolbox/test.sh <image>.
+# Runs it read-only as an arbitrary uid and checks every tool, the archive and
+# torrent helpers, the login banner and the writable paths. Prints PASS at the end.
 
 set -euo pipefail
 

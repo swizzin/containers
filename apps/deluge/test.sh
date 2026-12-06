@@ -1,20 +1,7 @@
 #!/usr/bin/env bash
-# Smoke test a built Deluge image.
-#
-#   apps/deluge/test.sh <image>
-#
-# Runs the image the way the chart does: two containers, the daemon and the web
-# UI, sharing one network namespace and one /config, each with a read-only root
-# filesystem, an arbitrary non-root uid (not the image's default user) and
-# tmpfs /tmp. Then checks that the web UI answers, that it needs a login while
-# auth_bypass_subnets is empty, that the default password logs in over /json,
-# that the web UI connects to the daemon and a torrent can be added without the
-# alert thread dying (the libtorrent variant the image carries is whatever it
-# imported), that SessionSettings applies /config/session-settings.json, that
-# an address in auth_bypass_subnets needs no session, that mimalloc is the live
-# allocator, that both processes run as the given user, and that /config is the
-# only thing either of them wrote. The same script runs against both libtorrent
-# variants. Prints PASS at the end.
+# Smoke test a built Deluge image: apps/deluge/test.sh <image>.
+# Runs the daemon and web UI read-only as an arbitrary uid and checks the web UI,
+# the JSON API, the session preset, both libtorrent lines. Prints PASS at the end.
 
 set -euo pipefail
 
