@@ -15,9 +15,7 @@ image; this one has no rTorrent in it.
 | `sha-<12>` | `sha-0123456789ab` | no | this commit's `slim` multi-arch manifest (amd64 + arm64) |
 | `<version>-<variant>` | `5.3.28-full` | yes | this release's build of that variant |
 | `sha-<12>-<variant>` | `sha-0123456789ab-slim` | no | this commit's build of that variant |
-
-The per-arch images are `<version>[-<variant>]-amd64` and `…-arm64`, the
-manifest's inputs and not for pinning.
+| `<tag>-<arch>` | `5.3.28-slim-amd64` | yes | a manifest input, not for pinning |
 
 ### Variants
 

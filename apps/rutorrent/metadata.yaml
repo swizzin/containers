@@ -2,7 +2,7 @@
 # release, the one a custom manager in .github/renovate.json bumps and the value
 # the generic workflows pass to the image as APP_VERSION.
 name: rutorrent
-description: ruTorrent 5.3.28 with php-fpm and every plugin tool, serving the shared tree the pod populates. Tags: 5.3.28 (e.g. 5.3.28), 5.3, latest, sha-<12>; pin by digest. Variants: -slim (the default; no ffmpeg or sox) and -full (adds both).
+description: "ruTorrent 5.3.28 with php-fpm and every plugin tool, serving the shared tree the pod populates. Tags: <version> (5.3.28), <minor> (5.3), latest, sha-<12>, each also with -slim or -full; pin by digest. Variants: -slim (the default; no ffmpeg or sox) and -full (adds both)."
 upstream: https://github.com/Novik/ruTorrent
 version: "5.3.28"
 

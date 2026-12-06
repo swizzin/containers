@@ -3,6 +3,6 @@
 # manager in .github/renovate.json bumps and the one the workflows pass to the
 # image as APP_VERSION.
 name: rtorrent
-description: rTorrent 0.16.29 on rakshasa libtorrent 0.16.29, headless under tini, with the PHP CLI its ruTorrent-side event handlers run. Tags: 0.16.29 (e.g. 0.16.29), 0.16, latest, sha-<12>; pin by digest. No variants.
+description: "rTorrent 0.16.29 on rakshasa libtorrent 0.16.29, headless under tini, with the PHP CLI its ruTorrent-side event handlers run. Tags: <version> (0.16.29), <minor> (0.16), latest, sha-<12>; pin by digest. No variants."
 upstream: https://github.com/rakshasa/rtorrent
 version: "0.16.29"

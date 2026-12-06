@@ -13,9 +13,7 @@ daemon, its PHP CLI, and the libraries the two link.
 | `<minor>` | `0.16` | yes | the latest build of this minor, patch releases included |
 | `latest` | `latest` | yes | the latest build, any release |
 | `sha-<12>` | `sha-0123456789ab` | no | this commit's multi-arch manifest (amd64 + arm64) |
-
-The per-arch images are `<version>-amd64` and `<version>-arm64`, the manifest's
-inputs and not for pinning.
+| `<tag>-<arch>` | `0.16.29-amd64` | yes | a manifest input, not for pinning |
 
 Variants: none.
 
