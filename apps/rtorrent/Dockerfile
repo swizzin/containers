@@ -10,6 +10,10 @@
 # container from nginxinc/nginx-unprivileged; its configuration belongs to the
 # chart.
 #
+# Alpine, for the runtime as much as the build: the image is the daemon, PHP
+# and the plugins, and a slim variant that leaves out the two large media tools.
+# rTorrent, libtorrent, c-ares, curl and mktorrent are built here on musl.
+#
 # rTorrent and rakshasa's libtorrent are built from the release tarballs of one
 # release pair, pinned by version and by the sha256 of each tarball. libtorrent
 # carries UDNS for DHT and UDP-tracker lookups; libcurl, which carries the HTTP
@@ -23,14 +27,18 @@
 # binary: that is how its build is configured upstream (static is disabled),
 # and copying one .so into the runtime stage keeps the rTorrent binary small.
 #
+# mimalloc v3.5.4 is built as an object and put first on rTorrent's link, so
+# the executable's malloc wins for the whole process, libtorrent included. PHP
+# does not get it.
+#
 # The build is parameterised by RTORRENT_VERSION and LIBTORRENT_VERSION so an
 # older pair can be backfilled later, but only the latest pair is built here.
 # The ruTorrent version is not defaulted: the generic workflows read it from
 # metadata.yaml and pass APP_VERSION, so a hand build passes it too (README).
 
-ARG DEBIAN_IMAGE=docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+ARG ALPINE_IMAGE=docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
-FROM ${DEBIAN_IMAGE} AS build
+FROM ${ALPINE_IMAGE} AS build
 
 # The release pair. The rTorrent release publishes both tarballs, each named
 # for its own version; with the pair at the same version a bump is two versions
@@ -43,21 +51,141 @@ ARG LIBTORRENT_VERSION=0.16.29
 ARG LIBTORRENT_SHA256=6e920be2d548d1b4a57221566d7297c656812f1ffade38f0e633d05a3fc12583
 
 # libcurl's two dependencies for the tracker path: c-ares for DNS and curl
-# itself, so the HTTP tracker resolves asynchronously rather than in
-# libcurl's threaded resolver.
+# itself, so the HTTP tracker resolves asynchronously.
 ARG CARES_VERSION=1.34.9
 ARG CARES_SHA256=9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
 ARG CURL_VERSION=8.23.0
 ARG CURL_SHA256=e3de77cfa6367083c776a26647fc9f633b538c06c3baa73d931a252ac8f72b49
 
-# The two programs ruTorrent's create and dump plugins run, from source and
-# pinned the same way. mktorrent needs OpenSSL's SHA1 and pthreads; DumpTorrent
-# is CMake and its scrapec.c wants <sys/time.h> on a current glibc, which the
-# C flag supplies.
+# The create plugin's external torrent builder. DumpTorrent is not here: its
+# v1.7.0 tag carries no LICENSE file, so the image does not redistribute it and
+# the dump plugin stays off.
 ARG MKTORRENT_VERSION=1.1
 ARG MKTORRENT_SHA256=d0f47500192605d01b5a2569c605e51ed319f557d24cfcbcb23a26d51d6138c9
-ARG DUMPTORRENT_VERSION=1.7.0
-ARG DUMPTORRENT_SHA256=0550782467b7e30c1b342196605b1d1476809c8508333faab1dc5ba46a933362
+
+# mimalloc, linked into rTorrent as an object so every allocation in the
+# process (libtorrent included) goes through it. v3.5.4, not 3.6.x. The object
+# is built with the same -O2/-flto flags as the daemon; MI_NO_OPT_ARCH keeps
+# mimalloc's own armv8.1-a target out of an armv8-a image. MI_PROFILE is left at
+# its default: 3.5.4's profile-off build does not compile (pprof.c), and the
+# profiler is inert unless MIMALLOC_PROFILE is set.
+ARG MIMALLOC_TAG=v3.5.4
+ARG MIMALLOC_SHA256=36e9b5bf1bb703567a0347491721ce2098000db8284dc55cd53d211452723cdb
+
+# Extra link flags for rTorrent's own link, after the mimalloc object.
+ARG TORRENT_LDFLAGS=""
+
+# hadolint ignore=DL3018
+RUN set -eux; \
+    apk add --no-cache \
+        build-base pkgconf ca-certificates \
+        openssl-dev zlib-dev nghttp2-dev brotli-dev zstd-dev \
+        libpsl-dev libidn2-dev linux-headers cmake samurai
+
+ADD --checksum=sha256:${CARES_SHA256} \
+    https://github.com/c-ares/c-ares/releases/download/v${CARES_VERSION}/c-ares-${CARES_VERSION}.tar.gz \
+    /tmp/cares.tar.gz
+ADD --checksum=sha256:${CURL_SHA256} \
+    https://curl.se/download/curl-${CURL_VERSION}.tar.gz \
+    /tmp/curl.tar.gz
+
+RUN set -eux; \
+    mkdir -p /tmp/cares /tmp/curl; \
+    tar -xzf /tmp/cares.tar.gz --strip-components=1 -C /tmp/cares; \
+    tar -xzf /tmp/curl.tar.gz --strip-components=1 -C /tmp/curl
+
+# musl's loader searches /usr/local/lib, so no ldconfig is needed here or at
+# runtime.
+WORKDIR /tmp/cares
+RUN set -eux; \
+    ./configure --prefix=/usr/local --disable-static CFLAGS="-O2 -pipe"; \
+    make -j"$(nproc)"; \
+    make install
+
+# Static is off and HTTP/2, brotli and zstd stay on, so the library has the
+# features the distro's has; c-ares replaces the threaded resolver. musl has no
+# symbol versioning, so no version script is asked for.
+WORKDIR /tmp/curl
+RUN set -eux; \
+    PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure \
+        --prefix=/usr/local --enable-shared --disable-static \
+        --enable-ares=/usr/local --with-openssl \
+        --with-ca-bundle=/etc/ssl/certs/ca-certificates.crt \
+        --with-ca-path=/etc/ssl/certs \
+        --with-nghttp2 --with-brotli --with-zstd --with-libpsl --with-libidn2; \
+    make -j"$(nproc)"; \
+    make install
+
+ADD --checksum=sha256:${MIMALLOC_SHA256} \
+    https://github.com/microsoft/mimalloc/archive/refs/tags/${MIMALLOC_TAG}.tar.gz \
+    /tmp/mimalloc.tar.gz
+ADD --checksum=sha256:${LIBTORRENT_SHA256} \
+    https://github.com/rakshasa/rtorrent/releases/download/v${LIBTORRENT_VERSION}/libtorrent-${LIBTORRENT_VERSION}.tar.gz \
+    /tmp/libtorrent.tar.gz
+ADD --checksum=sha256:${RTORRENT_SHA256} \
+    https://github.com/rakshasa/rtorrent/releases/download/v${RTORRENT_VERSION}/rtorrent-${RTORRENT_VERSION}.tar.gz \
+    /tmp/rtorrent.tar.gz
+
+RUN set -eux; \
+    mkdir -p /tmp/mimalloc/src /tmp/mimalloc/build /tmp/libtorrent /tmp/rtorrent; \
+    tar -xzf /tmp/mimalloc.tar.gz --strip-components=1 -C /tmp/mimalloc/src; \
+    tar -xzf /tmp/libtorrent.tar.gz --strip-components=1 -C /tmp/libtorrent; \
+    tar -xzf /tmp/rtorrent.tar.gz --strip-components=1 -C /tmp/rtorrent
+
+# The object, not a library: it goes first on rTorrent's link line so the
+# executable defines malloc for the whole process, libtorrent.so included.
+RUN set -eux; \
+    cmake -S /tmp/mimalloc/src -B /tmp/mimalloc/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DMI_OVERRIDE=ON -DMI_BUILD_OBJECT=ON \
+        -DMI_LIBC_MUSL=ON -DMI_SECURE=OFF -DMI_NO_OPT_ARCH=ON \
+        -DCMAKE_C_FLAGS="-O2 -flto -pipe -frecord-gcc-switches"; \
+    cmake --build /tmp/mimalloc/build; \
+    test -s /tmp/mimalloc/build/mimalloc.o
+
+# -O2 with LTO and no -march, so the same flags build amd64 and arm64. At
+# 0.16.29 there is no --enable-aligned: upstream removed the alignment option
+# with the old 32-bit address-space code. TORRENT_LDFLAGS is where an allocator
+# object would join the link.
+WORKDIR /tmp/libtorrent
+RUN set -eux; \
+    PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure --prefix=/usr/local \
+        CFLAGS="-O2 -flto -pipe" CXXFLAGS="-O2 -flto -pipe"; \
+    make -j"$(nproc)"; \
+    make install
+
+# rTorrent's own configure reads libtorrent through pkg-config, so the library
+# above is installed first. `--without-ncurses` is the headless build and needs
+# `system.daemon.set = true` in the rc. mimalloc.o first, then any extra flag.
+WORKDIR /tmp/rtorrent
+RUN set -eux; \
+    PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure --prefix=/usr/local \
+        --without-ncurses --with-xmlrpc-tinyxml2 \
+        LDFLAGS="/tmp/mimalloc/build/mimalloc.o ${TORRENT_LDFLAGS}" \
+        CFLAGS="-O2 -flto -pipe" CXXFLAGS="-O2 -flto -pipe"; \
+    make -j"$(nproc)"; \
+    make install; \
+    strip /usr/local/bin/rtorrent; \
+    find /usr/local/lib -maxdepth 1 -name 'libtorrent.so.*' -type f -exec strip --strip-unneeded {} +
+
+ADD --checksum=sha256:${MKTORRENT_SHA256} \
+    https://github.com/pobrn/mktorrent/archive/refs/tags/v${MKTORRENT_VERSION}.tar.gz \
+    /tmp/mktorrent.tar.gz
+
+RUN set -eux; \
+    mkdir -p /tmp/mktorrent; \
+    tar -xzf /tmp/mktorrent.tar.gz --strip-components=1 -C /tmp/mktorrent
+
+WORKDIR /tmp/mktorrent
+RUN set -eux; \
+    make -j"$(nproc)" USE_PTHREADS=1 USE_OPENSSL=1; \
+    make install
+
+# The ruTorrent tree, its extras and the GeoIP database. Kept apart from the
+# compiled stage so a tree bump does not invalidate the build.
+FROM ${ALPINE_IMAGE} AS rutorrent
+
+ARG APP_VERSION
+ARG RUTORRENT_SHA256=94cdf527d6702ea361ad398a343a4c97240e3432836a50a94649699323cca7c9
 
 # ruTorrent's extra themes and the one third-party plugin, each pinned by
 # version and archive sha256. Their licences are in README.md's table.
@@ -72,114 +200,18 @@ ARG QUICKBOX_SHA256=2b65a4e737020343bdd11de0489ecbd980f12ed1e55d8f325ac92d9b9d8f
 ARG FIXDATE_VERSION=0.1.0
 ARG FIXDATE_SHA256=c2ff51e6cbcb56380486368f81c057de8f60d3ccd1460c0e640cfd874d9a8721
 
-# DB-IP Lite City (CC BY 4.0, keyless). The month names the file and the
+# DB-IP Lite Country (CC BY 4.0, keyless). The month names the file and the
 # sha256 is its gzip; a newer month is a manual pin bump, because a URL that
 # means "latest" cannot be checksummed and Renovate cannot compute a sha256.
 ARG DBIP_MONTH=2026-12
-ARG DBIP_SHA256=9d04994aff5295a26485012de9ef78510b62d2855f23b770f6934235afc12ae4
+ARG DBIP_SHA256=377db6bea7629904eace4bfc84291d1bf9008bc05c71a1b24af2ffa37b10c521
 
-# hadolint ignore=DL3008
-RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-        build-essential pkg-config cmake ca-certificates \
-        libssl-dev zlib1g-dev libnghttp2-dev libbrotli-dev libzstd-dev \
-        libpsl-dev libidn2-dev; \
-    rm -rf /var/lib/apt/lists/*
+# hadolint ignore=DL3018
+RUN apk add --no-cache tar gzip patch
 
-ADD --checksum=sha256:${CARES_SHA256} \
-    https://github.com/c-ares/c-ares/releases/download/v${CARES_VERSION}/c-ares-${CARES_VERSION}.tar.gz \
-    /tmp/cares.tar.gz
-ADD --checksum=sha256:${CURL_SHA256} \
-    https://curl.se/download/curl-${CURL_VERSION}.tar.gz \
-    /tmp/curl.tar.gz
-
-RUN set -eux; \
-    mkdir -p /tmp/cares /tmp/curl; \
-    tar -xzf /tmp/cares.tar.gz --strip-components=1 -C /tmp/cares; \
-    tar -xzf /tmp/curl.tar.gz --strip-components=1 -C /tmp/curl
-
-WORKDIR /tmp/cares
-RUN set -eux; \
-    ./configure --prefix=/usr/local --disable-static CFLAGS="-O2 -pipe"; \
-    make -j"$(nproc)"; \
-    make install; \
-    ldconfig
-
-# Static is off and HTTP/2, brotli and zstd stay on, so the library has the
-# features Debian's has; c-ares replaces the threaded resolver. The CA bundle
-# and path are the runtime image's.
-WORKDIR /tmp/curl
-RUN set -eux; \
-    PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure \
-        --prefix=/usr/local --enable-shared --disable-static \
-        --enable-ares=/usr/local --enable-versioned-symbols --with-openssl \
-        --with-ca-bundle=/etc/ssl/certs/ca-certificates.crt \
-        --with-ca-path=/etc/ssl/certs \
-        --with-nghttp2 --with-brotli --with-zstd --with-libpsl --with-libidn2; \
-    make -j"$(nproc)"; \
-    make install; \
-    ldconfig
-
-ADD --checksum=sha256:${LIBTORRENT_SHA256} \
-    https://github.com/rakshasa/rtorrent/releases/download/v${LIBTORRENT_VERSION}/libtorrent-${LIBTORRENT_VERSION}.tar.gz \
-    /tmp/libtorrent.tar.gz
-ADD --checksum=sha256:${RTORRENT_SHA256} \
-    https://github.com/rakshasa/rtorrent/releases/download/v${RTORRENT_VERSION}/rtorrent-${RTORRENT_VERSION}.tar.gz \
-    /tmp/rtorrent.tar.gz
-
-RUN set -eux; \
-    mkdir -p /tmp/libtorrent /tmp/rtorrent; \
-    tar -xzf /tmp/libtorrent.tar.gz --strip-components=1 -C /tmp/libtorrent; \
-    tar -xzf /tmp/rtorrent.tar.gz --strip-components=1 -C /tmp/rtorrent
-
-# -O2 with LTO and no -march, so the same flags build amd64 and arm64. At
-# 0.16.29 there is no --enable-aligned: upstream removed the alignment option
-# with the old 32-bit address-space code.
-WORKDIR /tmp/libtorrent
-RUN set -eux; \
-    PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure --prefix=/usr/local \
-        CFLAGS="-O2 -flto -pipe" CXXFLAGS="-O2 -flto -pipe"; \
-    make -j"$(nproc)"; \
-    make install; \
-    ldconfig
-
-# rTorrent's own configure reads libtorrent through pkg-config, so the library
-# above is installed first. `--without-ncurses` is the headless build and needs
-# `system.daemon.set = true` in the rc.
-WORKDIR /tmp/rtorrent
-RUN set -eux; \
-    PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure --prefix=/usr/local \
-        --without-ncurses --with-xmlrpc-tinyxml2 \
-        CFLAGS="-O2 -flto -pipe" CXXFLAGS="-O2 -flto -pipe"; \
-    make -j"$(nproc)"; \
-    make install; \
-    strip /usr/local/bin/rtorrent; \
-    find /usr/local/lib -maxdepth 1 -name 'libtorrent.so.*' -type f -exec strip --strip-unneeded {} +
-
-ADD --checksum=sha256:${MKTORRENT_SHA256} \
-    https://github.com/pobrn/mktorrent/archive/refs/tags/v${MKTORRENT_VERSION}.tar.gz \
-    /tmp/mktorrent.tar.gz
-ADD --checksum=sha256:${DUMPTORRENT_SHA256} \
-    https://github.com/tomcdj71/dumptorrent/archive/refs/tags/v${DUMPTORRENT_VERSION}.tar.gz \
-    /tmp/dumptorrent.tar.gz
-
-RUN set -eux; \
-    mkdir -p /tmp/mktorrent /tmp/dumptorrent; \
-    tar -xzf /tmp/mktorrent.tar.gz --strip-components=1 -C /tmp/mktorrent; \
-    tar -xzf /tmp/dumptorrent.tar.gz --strip-components=1 -C /tmp/dumptorrent
-
-WORKDIR /tmp/mktorrent
-RUN set -eux; \
-    make -j"$(nproc)" USE_PTHREADS=1 USE_OPENSSL=1; \
-    make install
-
-WORKDIR /tmp/dumptorrent
-RUN set -eux; \
-    cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="-include sys/time.h" .; \
-    cmake --build build -j"$(nproc)"; \
-    install -m 0755 build/dumptorrent build/scrapec /usr/local/bin/
-
+ADD --checksum=sha256:${RUTORRENT_SHA256} \
+    https://github.com/Novik/ruTorrent/archive/refs/tags/v${APP_VERSION}.tar.gz \
+    /tmp/rutorrent.tar.gz
 ADD --checksum=sha256:${DRACULA_SHA256} \
     https://github.com/dracula/rutorrent/archive/refs/tags/v${DRACULA_VERSION}.tar.gz \
     /tmp/dracula.tar.gz
@@ -196,105 +228,103 @@ ADD --checksum=sha256:${FIXDATE_SHA256} \
     https://github.com/noctuum/rutorrent-plugin-fixdate/archive/refs/tags/v${FIXDATE_VERSION}.tar.gz \
     /tmp/fixdate.tar.gz
 ADD --checksum=sha256:${DBIP_SHA256} \
-    https://download.db-ip.com/free/dbip-city-lite-${DBIP_MONTH}.mmdb.gz \
+    https://download.db-ip.com/free/dbip-country-lite-${DBIP_MONTH}.mmdb.gz \
     /tmp/dbip.mmdb.gz
 
-# Each archive's top directory is its repository name and version, so strip it
-# and name the theme by the folder ruTorrent should show in its picker.
-RUN set -eux; \
-    mkdir -p /tmp/themes/dracula /tmp/themes/modernui /tmp/themes/material3 \
-        /tmp/themes/quickbox /tmp/themes/fixdate /tmp/dbip; \
-    tar -xzf /tmp/dracula.tar.gz --strip-components=1 -C /tmp/themes/dracula; \
-    tar -xzf /tmp/modernui.tar.gz --strip-components=1 -C /tmp/themes/modernui; \
-    tar -xzf /tmp/material3.tar.gz --strip-components=1 -C /tmp/themes/material3; \
-    tar -xzf /tmp/quickbox.tar.gz --strip-components=1 -C /tmp/themes/quickbox; \
-    tar -xzf /tmp/fixdate.tar.gz --strip-components=1 -C /tmp/themes/fixdate; \
-    gzip -dc /tmp/dbip.mmdb.gz > /tmp/dbip/dbip-city-lite.mmdb
+COPY patches/rutorrent-geoip-country.patch /tmp/
 
-FROM ${DEBIAN_IMAGE}
+# Each archive's top directory is its repository name and version, so strip it
+# and name the theme by the folder ruTorrent should show in its picker. The one
+# patch lets the core geoip plugin read the Country database it ships.
+RUN set -eux; \
+    mkdir -p /out /themes/dracula /themes/modernui /themes/material3 \
+        /themes/quickbox /themes/fixdate /dbip; \
+    tar -xzf /tmp/rutorrent.tar.gz --strip-components=1 -C /out; \
+    patch -d /out -p1 -i /tmp/rutorrent-geoip-country.patch; \
+    tar -xzf /tmp/dracula.tar.gz --strip-components=1 -C /themes/dracula; \
+    tar -xzf /tmp/modernui.tar.gz --strip-components=1 -C /themes/modernui; \
+    tar -xzf /tmp/material3.tar.gz --strip-components=1 -C /themes/material3; \
+    tar -xzf /tmp/quickbox.tar.gz --strip-components=1 -C /themes/quickbox; \
+    tar -xzf /tmp/fixdate.tar.gz --strip-components=1 -C /themes/fixdate; \
+    gzip -dc /tmp/dbip.mmdb.gz > /dbip/dbip-country-lite.mmdb; \
+    rm -f /tmp/*.tar.gz /tmp/dbip.mmdb.gz /tmp/rutorrent-geoip-country.patch
+
+FROM ${ALPINE_IMAGE}
 
 ARG APP_VERSION
 ARG RTORRENT_VERSION=0.16.29
-ARG RUTORRENT_SHA256=94cdf527d6702ea361ad398a343a4c97240e3432836a50a94649699323cca7c9
+# "slim" (the default) leaves out the two large media tools; "full" adds
+# ffmpeg and sox for the screenshots and spectrogram plugins.
+ARG IMAGE_VARIANT=slim
 
 LABEL org.opencontainers.image.source="https://github.com/swizzin/containers" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
       org.opencontainers.image.version="${APP_VERSION}" \
-      org.opencontainers.image.description="rTorrent ${RTORRENT_VERSION} with ruTorrent ${APP_VERSION}"
+      org.opencontainers.image.description="rTorrent ${RTORRENT_VERSION} with ruTorrent ${APP_VERSION} (${IMAGE_VARIANT})"
 
 ENV HOME=/config
 
-# tini is PID 1 and rTorrent's child. PHP is the distro's 8.4 (fpm and cli share
+# tini is PID 1 and rTorrent's child. PHP is Alpine's 8.4 (fpm and cli share
 # it), with the extensions ruTorrent asks for: json and pcre are built in;
-# curl, mbstring and simplexml are the recommended set its plugins use.
-# mediainfo, ffmpeg, sox, unzip, 7zip and pgrep are the programs the bundled
-# plugins call. No unrar: it is non-free and the unpack plugin simply refuses
-# rar archives (README). `ps` comes with pgrep.
-# hadolint ignore=DL3008
+# curl, mbstring, xml, simplexml and sqlite3 are the recommended set its
+# plugins use, with phar for the bundled GeoIP reader. mediainfo, unzip, 7zip
+# and pgrep are the programs the bundled plugins call. No unrar: it is
+# non-free and the unpack plugin simply refuses rar archives (README).
+# ffmpeg and sox are the -full variant's.
+# hadolint ignore=DL3018
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
+    apk add --no-cache \
         tini ca-certificates curl gzip procps \
-        php8.4-cli php8.4-fpm php8.4-curl php8.4-mbstring php8.4-xml \
-        php8.4-sqlite3 \
-        mediainfo ffmpeg sox unzip 7zip \
-        libcurl4t64 libssl3t64 zlib1g; \
-    rm -rf /var/lib/apt/lists/*
+        php84 php84-fpm php84-curl php84-mbstring php84-xml php84-simplexml \
+        php84-sqlite3 php84-session php84-phar php84-ctype php84-openssl \
+        mediainfo unzip 7zip \
+        libstdc++ openssl zlib nghttp2-libs brotli-libs zstd-libs libpsl libidn2; \
+    if [ "${IMAGE_VARIANT}" = "full" ]; then \
+        apk add --no-cache ffmpeg sox; \
+    fi
 
 COPY --from=build /usr/local/bin/rtorrent /usr/local/bin/rtorrent
 COPY --from=build /usr/local/bin/mktorrent /usr/local/bin/mktorrent
-COPY --from=build /usr/local/bin/dumptorrent /usr/local/bin/dumptorrent
-COPY --from=build /usr/local/bin/scrapec /usr/local/bin/scrapec
 COPY --from=build /usr/local/lib/libtorrent.so* /usr/local/lib/
 # The c-ares build of libcurl, which rTorrent and libtorrent link and PHP's
 # curl extension loads (the soname is libcurl.so.4 like the distro's).
 COPY --from=build /usr/local/lib/libcurl.so.4* /usr/local/lib/
 COPY --from=build /usr/local/lib/libcares.so.2* /usr/local/lib/
 
-# A stable name for each program the chart and the rc name: Debian's PHP
-# binary carries its version in its name, and a chart command must not.
+# A stable name for each program the chart and the rc name: Alpine's PHP
+# binaries carry the version in their names, and a chart command must not.
 RUN set -eux; \
-    ldconfig; \
-    ln -s /usr/bin/php8.4 /usr/local/bin/php; \
-    ln -s /usr/sbin/php-fpm8.4 /usr/local/bin/php-fpm
+    ln -s /usr/bin/php84 /usr/local/bin/php; \
+    ln -s /usr/sbin/php-fpm84 /usr/local/bin/php-fpm
 
-ADD --checksum=sha256:${RUTORRENT_SHA256} \
-    https://github.com/Novik/ruTorrent/archive/refs/tags/v${APP_VERSION}.tar.gz \
-    /tmp/rutorrent.tar.gz
-
-# The tree is read-only at runtime: everything ruTorrent writes goes under
-# /config, which conf/config.local.php points at (README).
+COPY --from=rutorrent /out /app/rutorrent
 # A user's plugin permissions and per-user plugin configs live under /config,
 # so they survive an image update and a fresh copy of the tree. The conf/users
 # link is absolute and a `cp -a` of the tree keeps it (README).
 RUN set -eux; \
-    mkdir -p /app/rutorrent; \
-    tar -xzf /tmp/rutorrent.tar.gz --strip-components=1 -C /app/rutorrent; \
-    rm -f /tmp/rutorrent.tar.gz; \
     rm -rf /app/rutorrent/conf/users; \
     ln -s /config/rutorrent/users /app/rutorrent/conf/users
+
+COPY --from=rutorrent /themes/dracula/Dracula/ /app/rutorrent/plugins/theme/themes/Dracula/
+COPY --from=rutorrent /themes/dracula/LICENSE /app/rutorrent/plugins/theme/themes/Dracula/LICENSE
+COPY --from=rutorrent /themes/modernui/themes/ModernUI/ /app/rutorrent/plugins/theme/themes/ModernUI/
+COPY --from=rutorrent /themes/modernui/themes/ModernUI-Light/ /app/rutorrent/plugins/theme/themes/ModernUI-Light/
+COPY --from=rutorrent /themes/modernui/LICENSE /app/rutorrent/plugins/theme/themes/ModernUI/LICENSE
+COPY --from=rutorrent /themes/modernui/LICENSE /app/rutorrent/plugins/theme/themes/ModernUI-Light/LICENSE
+COPY --from=rutorrent /themes/material3/ /app/rutorrent/plugins/theme/themes/Material3/
+COPY --from=rutorrent /themes/quickbox/ /app/rutorrent/plugins/theme/themes/club-QuickBox/
+COPY --from=rutorrent /themes/fixdate/fixdate/ /app/rutorrent/plugins/fixdate/
+COPY --from=rutorrent /themes/fixdate/LICENSE /app/rutorrent/plugins/fixdate/LICENSE
+COPY --from=rutorrent /dbip/dbip-country-lite.mmdb /app/rutorrent/plugins/geoip/data/dbip-country-lite.mmdb
 
 COPY rutorrent.local.php /app/rutorrent/conf/config.local.php
 COPY plugins.ini /app/rutorrent/conf/plugins.ini
 COPY create-conf.local.php /app/rutorrent/plugins/create/conf.local.php
-COPY dump-conf.local.php /app/rutorrent/plugins/dump/conf.local.php
 COPY geoip-conf.local.php /app/rutorrent/plugins/geoip/conf.local.php
-COPY --from=build /tmp/themes/dracula/Dracula/ /app/rutorrent/plugins/theme/themes/Dracula/
-COPY --from=build /tmp/themes/dracula/LICENSE /app/rutorrent/plugins/theme/themes/Dracula/LICENSE
-COPY --from=build /tmp/themes/modernui/themes/ModernUI/ /app/rutorrent/plugins/theme/themes/ModernUI/
-COPY --from=build /tmp/themes/modernui/themes/ModernUI-Light/ /app/rutorrent/plugins/theme/themes/ModernUI-Light/
-COPY --from=build /tmp/themes/modernui/LICENSE /app/rutorrent/plugins/theme/themes/ModernUI/LICENSE
-COPY --from=build /tmp/themes/modernui/LICENSE /app/rutorrent/plugins/theme/themes/ModernUI-Light/LICENSE
-COPY --from=build /tmp/themes/material3/ /app/rutorrent/plugins/theme/themes/Material3/
-COPY --from=build /tmp/themes/quickbox/ /app/rutorrent/plugins/theme/themes/club-QuickBox/
-COPY --from=build /tmp/themes/fixdate/fixdate/ /app/rutorrent/plugins/fixdate/
-COPY --from=build /tmp/themes/fixdate/LICENSE /app/rutorrent/plugins/fixdate/LICENSE
-COPY --from=build /tmp/dbip/dbip-city-lite.mmdb /app/rutorrent/plugins/geoip/data/dbip-city-lite.mmdb
 COPY rtorrent.rc.example /app/rtorrent.rc.example
-COPY php-fpm.conf /etc/php/8.4/fpm/php-fpm.conf
-COPY www.conf /etc/php/8.4/fpm/pool.d/www.conf
-COPY php.ini /etc/php/8.4/cli/conf.d/99-s5n.ini
-COPY php.ini /etc/php/8.4/fpm/conf.d/99-s5n.ini
+COPY php-fpm.conf /etc/php84/php-fpm.conf
+COPY www.conf /etc/php84/php-fpm.d/www.conf
+COPY php.ini /etc/php84/conf.d/99-s5n.ini
 
 # The two sockets live in emptyDir mounts in the pod; the image supplies
 # writable directories so a bare run works as its default user too.
@@ -310,5 +340,5 @@ VOLUME /config
 # the chart's nginx container, not this one.
 EXPOSE 51413/tcp 51413/udp
 
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/rtorrent"]
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/rtorrent"]
 CMD ["-n", "-o", "import=/app/rtorrent.rc.example"]

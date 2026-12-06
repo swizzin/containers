@@ -7,3 +7,14 @@ name: rtorrent
 description: rTorrent and ruTorrent, the BitTorrent daemon and its web UI
 upstream: https://github.com/Novik/ruTorrent
 version: "5.3.28"
+
+# Two images from one Dockerfile. `slim` is the default and is also published
+# under the plain <version>, <version minor>, latest and sha-<12> tags; `full`
+# adds ffmpeg and sox for the screenshots and spectrogram plugins. The variant
+# suffix is the image tag's.
+variants:
+  - tag: slim
+    default: true
+    build_args: "IMAGE_VARIANT=slim"
+  - tag: full
+    build_args: "IMAGE_VARIANT=full"

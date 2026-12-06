@@ -31,6 +31,14 @@ if [[ -z ${rtorrent_version} ]]; then
     exit 2
 fi
 
+# The two images share this test; the tag names the variant (the CI tag is
+# <version>-<variant>-<arch>). A hand-built tag without one skips the check.
+variant=
+case ${image} in
+    *-full-* | *:*-full | *:full) variant=full ;;
+    *-slim-* | *:*-slim | *:slim) variant=slim ;;
+esac
+
 uid=12345
 gid=12345
 work=$(mktemp -d)
@@ -67,7 +75,7 @@ configured_user=$(docker image inspect -f '{{.Config.User}}' "${image}")
     || bad "image user is 65534:65534 (got: ${configured_user:-none})"
 
 entrypoint=$(docker image inspect -f '{{json .Config.Entrypoint}}' "${image}")
-[[ ${entrypoint} == '["/usr/bin/tini","--","/usr/local/bin/rtorrent"]' ]] \
+[[ ${entrypoint} == '["/sbin/tini","--","/usr/local/bin/rtorrent"]' ]] \
     && ok "entrypoint is tini -> rtorrent" \
     || bad "entrypoint is tini -> rtorrent (got: ${entrypoint})"
 
@@ -245,11 +253,11 @@ run_common=(
     -v "${work}/tree:/rutorrent:ro"
 )
 
-docker run -d --name "${rt}" "${run_common[@]}" "${image}" >/dev/null
+docker run -d --name "${rt}" -e MIMALLOC_VERBOSE=1 "${run_common[@]}" "${image}" >/dev/null
 
 docker run -d --name "${php}" "${run_common[@]}" \
     -v "${work}/rpc-check.php:/check/rpc-check.php:ro" \
-    --entrypoint /usr/bin/tini \
+    --entrypoint /sbin/tini \
     "${image}" -- /usr/local/bin/php-fpm --nodaemonize >/dev/null
 
 docker run -d --name "${web}" \
@@ -285,6 +293,20 @@ if wait_for "rTorrent's SCGI socket" test -S "${work}/run-rtorrent/rpc.sock"; th
     ok "rTorrent created /run/rtorrent/rpc.sock"
 else
     bad "rTorrent created /run/rtorrent/rpc.sock"
+fi
+
+# mimalloc is linked into the daemon: compiled in, and the live allocator at
+# process start (MIMALLOC_VERBOSE is set for this container only).
+if docker exec "${rt}" sh -c "strings /usr/local/bin/rtorrent | grep -q mimalloc"; then
+    ok "mimalloc is compiled into rtorrent"
+else
+    bad "mimalloc is compiled into rtorrent"
+fi
+verbose=$(docker logs "${rt}" 2>&1 | grep -m1 'mimalloc: process init' || true)
+if [[ -n ${verbose} ]]; then
+    ok "MIMALLOC_VERBOSE=1 shows mimalloc as the live allocator"
+else
+    bad "MIMALLOC_VERBOSE=1 shows mimalloc as the live allocator"
 fi
 
 if wait_for "PHP-FPM's socket" test -S "${work}/run-php/fpm.sock"; then
@@ -402,12 +424,25 @@ else
 fi
 
 missing=$(docker exec "${rt}" sh -c '
-    for p in mktorrent dumptorrent; do
+    for p in mktorrent; do
         command -v "${p}" >/dev/null 2>&1 || printf "%s " "${p}"
     done' 2>/dev/null || true)
 [[ -z ${missing} ]] \
-    && ok "mktorrent and dumptorrent are installed" \
-    || bad "mktorrent and dumptorrent are installed (missing: ${missing})"
+    && ok "mktorrent is installed" \
+    || bad "mktorrent is installed (missing: ${missing})"
+
+for prog in ffmpeg sox; do
+    have=$(docker exec "${rt}" sh -c "command -v ${prog}" 2>/dev/null || true)
+    case ${variant} in
+        full) [[ -n ${have} ]] \
+            && ok "${prog} is in the full variant" \
+            || bad "${prog} is in the full variant" ;;
+        slim) [[ -z ${have} ]] \
+            && ok "${prog} is not in the slim variant" \
+            || bad "${prog} is not in the slim variant (found ${have})" ;;
+        *) : ;;
+    esac
+done
 
 # The UI's RPC door: PHP's httprpc plugin, not /RPC2.
 httprpc=$(docker exec "${rt}" curl -fsS -X POST -H 'Content-Type: text/xml' \
@@ -422,12 +457,21 @@ fi
 # The GeoIP plugin's bundled reader reads the DB-IP file the image ships.
 geo=$(docker exec "${php}" php -r '
 require "phar:///rutorrent/plugins/geoip/geoip2.phar/vendor/autoload.php";
-$reader = new GeoIp2\Database\Reader("/rutorrent/plugins/geoip/data/dbip-city-lite.mmdb");
-echo $reader->city("8.8.8.8")->country->isoCode;
+$reader = new GeoIp2\Database\Reader("/rutorrent/plugins/geoip/data/dbip-country-lite.mmdb");
+echo $reader->country("8.8.8.8")->country->isoCode;
 ' 2>/dev/null || true)
 [[ ${geo} == 'US' ]] \
-    && ok "the bundled GeoIP2 reader reads the DB-IP city database" \
-    || bad "the bundled GeoIP2 reader reads the DB-IP city database (got: ${geo:-nothing})"
+    && ok "the bundled GeoIP2 reader reads the DB-IP country database" \
+    || bad "the bundled GeoIP2 reader reads the DB-IP country database (got: ${geo:-nothing})"
+
+# The plugin itself, patched to fall back from city() to country().
+geo_action=$(docker exec "${rt}" curl -sS -X POST -d 'ip=8.8.8.8' \
+    "http://${web}:8080/rutorrent/plugins/geoip/lookup.php" 2>/dev/null || true)
+if grep -q '"country":"us"' <<<"${geo_action}"; then
+    ok "the geoip plugin answers a country for a peer"
+else
+    bad "the geoip plugin answers a country for a peer (got: $(head -c 160 <<<"${geo_action}"))"
+fi
 
 missing=$(docker exec "${rt}" sh -c '
     for t in Dracula ModernUI ModernUI-Light Material3 club-QuickBox; do

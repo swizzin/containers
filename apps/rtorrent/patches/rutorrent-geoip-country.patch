@@ -1,0 +1,27 @@
+--- a/plugins/geoip/lookup.php
++++ b/plugins/geoip/lookup.php
+@@ -62,11 +62,20 @@
+                     }
+ 
+                     try {
+-                        $record = $cityReader->city($lookupIp);
++                        // The image ships a Country database, for which the
++                        // reader refuses city(); ask country() then, and take
++                        // the city name only when the record has one.
++                        try {
++                            $record = $cityReader->city($lookupIp);
++                        } catch (\BadMethodCallException $e) {
++                            $record = $cityReader->country($lookupIp);
++                        }
+                         $country = $record->country->isoCode;
+-                        $c = $record->city->name;
+-                        if (!empty($c)) {
+-                            $city[] = $c;
++                        if (isset($record->city)) {
++                            $c = $record->city->name;
++                            if (!empty($c)) {
++                                $city[] = $c;
++                            }
+                         }
+                     } catch (\Exception $e) {
+                         $country = '';

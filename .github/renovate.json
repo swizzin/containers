@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Every pin this repository carries. Two kinds of bump may merge themselves and the rest wait. The base images the Dockerfiles pull are the exceptions: the qBittorrent stages' Alpine and unrar and the simple apps' Python base. qbittorrent-build.yml proves the first two on main before any tag moves (every leg builds, runs apps/qbittorrent/hack/verify-binary.sh and smoke.sh, and pushes only after both pass), and apps-pull-request.yml builds and smoke-tests each simple app on the pull request itself, so a Python base that does not work fails there. Everything rendered into an image (qBittorrent, libtorrent, OpenSSL, mimalloc, the build script, Calibre-Web, Calibre's empty-library schema, rTorrent's release pair with its curl and c-ares, ruTorrent, mktorrent, DumpTorrent, the GitHub Actions) is a pull request for the maintainer: several of those pins need an edit Renovate cannot make (a libtorrent patch pair regenerated from the new tag, the sha256 of a source tarball). Merging is Renovate's, after the checks on the branch are green (platformAutomerge is off): GitHub's own auto-merge merges the moment a pull request is mergeable, and not every check on this repository is required. The base images are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
+  "description": "Every pin this repository carries. Two kinds of bump may merge themselves and the rest wait. The base images the Dockerfiles pull are the exceptions: the qBittorrent stages' Alpine and unrar and the simple apps' Python base. qbittorrent-build.yml proves the first two on main before any tag moves (every leg builds, runs apps/qbittorrent/hack/verify-binary.sh and smoke.sh, and pushes only after both pass), and apps-pull-request.yml builds and smoke-tests each simple app on the pull request itself, so a Python base that does not work fails there. Everything rendered into an image (qBittorrent, libtorrent, OpenSSL, mimalloc, the build script, Calibre-Web, Calibre's empty-library schema, rTorrent's release pair with its curl and c-ares, ruTorrent, mktorrent, the GitHub Actions) is a pull request for the maintainer: several of those pins need an edit Renovate cannot make (a libtorrent patch pair regenerated from the new tag, the sha256 of a source tarball). Merging is Renovate's, after the checks on the branch are green (platformAutomerge is off): GitHub's own auto-merge merges the moment a pull request is mergeable, and not every check on this repository is required. The base images are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
   "extends": [
     "config:recommended"
   ],
@@ -251,6 +251,20 @@
     },
     {
       "customType": "regex",
+      "description": "mimalloc, linked into rTorrent as an object. The tag and the tarball's sha256 are two ARGs because Renovate cannot compute the second: a bump changes the tag alone and the ADD --checksum refuses the new archive until MIMALLOC_SHA256 is replaced by hand. Not automerged, for that reason.",
+      "managerFilePatterns": [
+        "/^apps\\/rtorrent\\/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG MIMALLOC_TAG=(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "microsoft/mimalloc",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
       "description": "curl, whose source is pinned by version and the tarball's sha256 and built here with c-ares. curl's git tags are underscore-separated (curl-8_23_0), which no Renovate versioning parses against the dotted version the ARG holds, so the version is read from curlimages/curl, the official image built from the same release. The ADD --checksum refuses a new tarball until CURL_SHA256 is replaced by hand. Not automerged.",
       "managerFilePatterns": [
         "/^apps\\/rtorrent\\/Dockerfile$/"
@@ -272,20 +286,6 @@
         "ARG MKTORRENT_VERSION=(?<currentValue>[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)"
       ],
       "depNameTemplate": "pobrn/mktorrent",
-      "datasourceTemplate": "github-tags",
-      "extractVersionTemplate": "^v(?<version>.*)$",
-      "versioningTemplate": "semver"
-    },
-    {
-      "customType": "regex",
-      "description": "DumpTorrent, the dump plugin's torrent inspector. Same shape as mktorrent: the version is bumped, the sha256 is replaced by hand and the ADD --checksum is the guard. Not automerged.",
-      "managerFilePatterns": [
-        "/^apps\\/rtorrent\\/Dockerfile$/"
-      ],
-      "matchStrings": [
-        "ARG DUMPTORRENT_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
-      ],
-      "depNameTemplate": "tomcdj71/dumptorrent",
       "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v(?<version>.*)$",
       "versioningTemplate": "semver"
@@ -466,6 +466,13 @@
         "rakshasa/rtorrent"
       ],
       "allowedVersions": "/^0\\.16\\.\\d+$/"
+    },
+    {
+      "description": "mimalloc stays on 3.5.x for the rTorrent image: 3.6 and 3.7 are a different allocator generation to re-read, and 3.5.4's profile-off object does not compile. A bump within 3.5 is still a build and a liveness check.",
+      "matchDepNames": [
+        "microsoft/mimalloc"
+      ],
+      "allowedVersions": "/^3\\.5\\.\\d+$/"
     },
     {
       "description": "ruTorrent stays on the 5.x line in the same way: a major release is a new UI and a new tree to read, and this image's config.local.php names its settings.",

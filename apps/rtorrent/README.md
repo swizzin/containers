@@ -1,10 +1,15 @@
 # rTorrent + ruTorrent
 
 rTorrent 0.16.29 on rakshasa's libtorrent 0.16.29 (the release pair), with
-ruTorrent 5.3.28 as the web interface. One image holds the daemon, PHP-FPM and
-the ruTorrent tree; the chart runs it as two containers and serves it with
+ruTorrent 5.3.28 as the web interface. One Alpine image holds the daemon,
+PHP-FPM and the ruTorrent tree; the chart runs it as two containers and serves
+it with
 [`nginxinc/nginx-unprivileged`](https://hub.docker.com/r/nginxinc/nginx-unprivileged)
 as a third.
+
+Two variants come from one Dockerfile: `slim` (the default, also published
+under the plain tags) and `full`, which adds `ffmpeg` and `sox` for the
+screenshots and spectrogram plugins. Both carry `mediainfo`.
 
 The image runs unprivileged with a read-only root filesystem, as any uid:gid,
 under Pod Security `restricted`. PID 1 is tini and the app is started directly;
@@ -20,15 +25,18 @@ The web server is not in this image, because its configuration is the chart's.
 
 | tag | what it is |
 |---|---|
-| `5.3.28` | moving: the latest build of this ruTorrent release |
-| `5.3` | moving: the latest build of this minor, patch releases included |
-| `latest` | rolling: the latest build, any release |
-| `sha-<12>` | immutable: this commit's build, a multi-arch manifest (amd64 + arm64) |
+| `5.3.28` | moving: the latest `slim` build of this ruTorrent release |
+| `5.3` | moving: the latest `slim` build of this minor, patch releases included |
+| `latest` | rolling: the latest `slim` build, any release |
+| `sha-<12>` | immutable: this commit's `slim` build, a multi-arch manifest (amd64 + arm64) |
+| `5.3.28-slim`, `5.3.28-full` | moving: this release's build of that variant |
+| `sha-<12>-slim`, `sha-<12>-full` | immutable: this commit's build of that variant |
 
-The per-arch images are `<version>-amd64` and `<version>-arm64`, the manifest's
-inputs and not for pinning. The version in a tag is ruTorrent's; rTorrent's
-release pair is pinned in the Dockerfile and is the same for every build of a
-tag. Pull the app with `docker pull ghcr.io/swizzin/rtorrent:5.3.28`.
+The per-arch images are `<version>[-<variant>]-amd64` and `…-arm64`, the
+manifest's inputs and not for pinning. The version in a tag is ruTorrent's;
+rTorrent's release pair is pinned in the Dockerfile and is the same for every
+build of a tag. Pull the app with `docker pull ghcr.io/swizzin/rtorrent:5.3.28`,
+or `…:5.3.28-full` for the media tooling.
 
 ## Runtime contract
 
@@ -54,7 +62,7 @@ docker run -d --name rtorrent-php \
   -v /srv/rtorrent/data:/data \
   -v /srv/rtorrent/run-rtorrent:/run/rtorrent \
   -v /srv/rtorrent/run-php:/run/php \
-  --entrypoint /usr/bin/tini \
+  --entrypoint /sbin/tini \
   ghcr.io/swizzin/rtorrent:5.3.28 \
   -- /usr/local/bin/php-fpm --nodaemonize
 
@@ -70,14 +78,14 @@ docker run -d --name rtorrent-web \
 |---|---|
 | user | `65534:65534` |
 | rTorrent container | the default command (`tini -- rtorrent -n -o import=/app/rtorrent.rc.example`) |
-| PHP-FPM container | `/usr/bin/tini -- /usr/local/bin/php-fpm --nodaemonize` |
+| PHP-FPM container | `/sbin/tini -- /usr/local/bin/php-fpm --nodaemonize` |
 | config | `/config` (`sessions/`, `rutorrent/`) |
 | data | `/data/downloads/<category>` |
 | sockets | `/run/rtorrent/rpc.sock` (SCGI), `/run/php/fpm.sock` (FastCGI) |
 | peer port | `51413/tcp` and `51413/udp` (the rc's `network.port_range.set`) |
 | web port | the chart's nginx container; this image listens on none |
 | health | `GET /rutorrent/` → `200` through the web tier; the Arrs' `POST /RPC2` answers `system.client_version` |
-| entrypoint | `/usr/bin/tini -- /usr/local/bin/rtorrent` |
+| entrypoint | `/sbin/tini -- /usr/local/bin/rtorrent` |
 
 All three containers share one uid:gid in the chart (`puid:pgid`), so the two
 sockets at mode `0660`, the ruTorrent profile and the download tree are readable
@@ -156,7 +164,7 @@ writable path at `/config` and the SCGI client at the Unix socket:
 | `$log_file` (`conf/config.php:69`) | `php://stderr` | the container's log; no file to create on an empty `/config` |
 | `$scgi_host` / `$scgi_port` (`conf/config.php:77`) | `unix:///run/rtorrent/rpc.sock`, `0` | ruTorrent's documented Unix-socket form (`conf/config.php:84`) |
 | `$topDirectory` (`conf/config.php:74`) | `/data/downloads` | the add-torrent and directory browsers |
-| `$pathToExternals` (`conf/config.php:92`) | php, curl, gzip, mediainfo, ffmpeg, sox, unzip, pgrep | what the bundled plugins run |
+| `$pathToExternals` (`conf/config.php:92`) | php, curl, gzip, mediainfo, unzip, pgrep; ffmpeg and sox in `-full` | what the bundled plugins run |
 
 `RU_PUBLIC_URL` in the container's environment sets `$publicURL` for the feeds
 plugin when a proxy rewrites the path; `config.local.php` reads it with
@@ -284,19 +292,19 @@ system and no root at runtime.
 ### The programs the plugins call
 
 `php` (cli, on rTorrent's `PATH`) is the important one: the rTorrent-side
-plugins run `php` on ruTorrent's own scripts through `execute`. Also installed:
-`curl`, `gzip`, `pgrep`, `mediainfo`, `ffmpeg` (screenshots), `sox`
-(spectrogram), `unzip`, `7zip`, and two programs built from source:
+plugins run `php` on ruTorrent's own scripts through `execute`. In both
+variants: `curl`, `gzip`, `pgrep`, `mediainfo`, `unzip` and `7zip`, plus
+`mktorrent` 1.1, the create plugin's external torrent builder
+(`plugins/create/conf.local.php` sets it, so creation hashes with mktorrent
+rather than the PHP fallback). The `-full` variant adds `ffmpeg` (screenshots)
+and `sox` (spectrogram); the slim one leaves both out, and those two plugins
+are off by default anyway.
 
-- `mktorrent` 1.1, the create plugin's external torrent builder
-  (`plugins/create/conf.local.php` sets it, so creation hashes with mktorrent
-  rather than the PHP fallback);
-- `dumptorrent` 1.7.0 (with `scrapec`), the dump plugin's torrent inspector
-  (`plugins/dump/conf.local.php` names it).
-
-`unrar` is not installed: it is non-free, and the `unpack` plugin's rar path
-therefore fails with rTorrent's own message. `7zip` is in the image but the
-5.3.28 `unpack` plugin only calls `unzip` and `unrar`; zip archives unpack, rar
+DumpTorrent is not shipped: its `v1.7.0` tag carries no `LICENSE` file, so the
+image does not redistribute it, and the `dump` plugin stays off. `unrar` is not
+installed either: it is non-free, and the `unpack` plugin's rar path therefore
+fails with rTorrent's own message. `7zip` is in the image but the 5.3.28
+`unpack` plugin only calls `unzip` and `unrar`; zip archives unpack, rar
 archives do not, and 7z archives are not unpacked by any bundled plugin.
 
 The one third-party plugin is `fixdate` (MIT), shipped off; it restores the
@@ -327,11 +335,16 @@ the initial one.
 ### GeoIP
 
 `geoip` reads a MaxMind-format database with its bundled reader. The image
-bakes [DB-IP](https://db-ip.com) Lite City at
-`/app/rutorrent/plugins/geoip/data/dbip-city-lite.mmdb`, and
-`plugins/geoip/conf.local.php` points `$geoip2CityDb` at it. DB-IP Lite is
-**CC BY 4.0**: attribution to DB-IP is required wherever its data is shown, and
-this README is that attribution. No MaxMind account or licence key is involved.
+bakes [DB-IP](https://db-ip.com) Lite **Country** at
+`/app/rutorrent/plugins/geoip/data/dbip-country-lite.mmdb`, and
+`plugins/geoip/conf.local.php` points `$geoip2CityDb` at it. Country is what
+the flags and the country column show, and it is 8 MB instead of City's 122 MB.
+The reader refuses `city()` on a Country database, so
+`patches/rutorrent-geoip-country.patch` makes the plugin fall back to
+`country()` and take a city name only when the record has one; peers get their
+country flag, and the city column stays empty. DB-IP Lite is **CC BY 4.0**:
+attribution to DB-IP is required wherever its data is shown, and this README is
+that attribution. No MaxMind account or licence key is involved.
 
 No ISP database is shipped: the plugin's `->isp()` call needs a commercial
 GeoIP2-ISP database, and an ASN file (MaxMind's or DB-IP's) is refused by the
@@ -342,17 +355,31 @@ does not refresh itself: a newer month is a manual pin bump with the image's
 other pins, because a URL meaning "latest" cannot be checksummed and Renovate
 cannot compute a sha256.
 
+## Allocator
+
+rTorrent links **mimalloc v3.5.4** as an object file, built with the daemon's
+`-O2 -flto` flags and placed first on its link line, so the executable's
+`malloc` is mimalloc for the whole process, libtorrent's allocations included
+(`MI_BUILD_OBJECT=ON`, `MI_OVERRIDE=ON`, `MI_LIBC_MUSL=ON`, `MI_SECURE=OFF`, a
+Release build). It is 3.5.4 rather than the 3.6/3.7 line on purpose.
+`MI_NO_OPT_ARCH=ON` keeps mimalloc's own `-march=armv8.1-a` out of an
+armv8-a image. `MI_PROFILE` stays at its default because 3.5.4's profile-off
+object does not compile; the profiler is inert unless `MIMALLOC_PROFILE` is
+set. PHP (FPM and CLI) is not linked with it.
+
+`test.sh` starts rTorrent with `MIMALLOC_VERBOSE=1` and checks the
+`mimalloc: process init` line, next to a `strings` check that the binary
+carries it.
+
 ## DNS
 
 rakshasa's libtorrent 0.16 has no c-ares configure option; it carries UDNS
 (`src/net/udns`, built into `libtorrent` unconditionally at this tag) for DHT
 and UDP-tracker resolution. HTTP tracker announces go through libcurl, so the
-image builds libcurl against c-ares (`--enable-ares`, c-ares 1.34.9) instead of
-using Debian's, whose `curl-config --features` shows `AsynchDNS` through its
-threaded resolver but no c-ares. Both DNS paths are therefore asynchronous, and
-HTTP/2, brotli and zstd stay on, so the library has the features the distro's
-has. PHP's curl extension loads the same `libcurl.so.4`; the `curl` command is
-Debian's binary against the same library.
+image builds libcurl against c-ares (`--enable-ares`, c-ares 1.34.9). Both DNS
+paths are therefore asynchronous, and HTTP/2, brotli and zstd stay on. PHP's
+curl extension, and Alpine's `curl` command, load the same `libcurl.so.4` from
+`/usr/local/lib`, which musl's loader searches first.
 
 ## ruTorrent and rTorrent versions move together
 
@@ -418,12 +445,23 @@ this image; everything here is written for this repository.
 ## Building and testing
 
 The image's version is ruTorrent's, from `metadata.yaml`; the generic workflows
-pass it as `APP_VERSION`. rTorrent's release pair has its own defaults:
+pass it as `APP_VERSION`, and the variant as `IMAGE_VARIANT` (the `variants:`
+block names both). rTorrent's release pair has its own defaults:
 
 ```sh
-docker build --build-arg APP_VERSION=5.3.28 -t rtorrent:5.3.28 apps/rtorrent
-apps/rtorrent/test.sh rtorrent:5.3.28
+docker build --build-arg APP_VERSION=5.3.28 -t rtorrent:slim apps/rtorrent
+apps/rtorrent/test.sh rtorrent:slim
+
+docker build --build-arg APP_VERSION=5.3.28 --build-arg IMAGE_VARIANT=full \
+  -t rtorrent:full apps/rtorrent
+apps/rtorrent/test.sh rtorrent:full
 ```
+
+The images are **97 MB** (`slim`) and **237 MB** (`full`) on amd64, down from
+a single 778 MB Debian image: Country GeoIP instead of City takes 114 MB off,
+Alpine and the split into two variants take the rest. Both are built on Alpine
+3.24 (musl) for the build and the runtime; rTorrent 0.16 builds on musl without
+a source change, and the only patch in this directory is the geoip one.
 
 `test.sh` starts rTorrent and PHP-FPM from the image as uid 12345 with a
 read-only root, tmpfs `/tmp`, an empty `/config` and empty socket directories,
@@ -432,19 +470,19 @@ with the routes above. It checks that `/RPC2` answers `system.client_version`
 with the pinned rTorrent version, that PHP-FPM answers the same over the socket
 ruTorrent uses, that the UI pages load under the prefix, that the settings
 panel's getter batch, a `d.multicall` listing and a ratio-group set all answer
-without an XML-RPC fault, that the `httprpc` endpoint answers, that the
-bundled GeoIP2 reader reads the DB-IP file, that the extra themes are
-present, that neither container logged `Method '...' not defined`, that
-`conf/` is not served, that every process is uid 12345, that
+without an XML-RPC fault, that the `httprpc` endpoint and the geoip plugin
+answer, that the extra themes are present, that `ffmpeg`/`sox` are in `-full`
+and absent from `slim`, that neither container logged `Method '...' not
+defined`, that `conf/` is not served, that every process is uid 12345, that
 both sockets are `0660`, and that nothing was written outside `/config` and
 `/tmp`.
 
 The build pins the rTorrent and libtorrent tarballs by version and sha256
 (`RTORRENT_VERSION`, `RTORRENT_SHA256`, `LIBTORRENT_VERSION`,
 `LIBTORRENT_SHA256`), c-ares and curl the same way, the ruTorrent tarball by
-`APP_VERSION` and `RUTORRENT_SHA256`, mktorrent, DumpTorrent, the four theme
-sets and fixdate by version and sha256, the DB-IP database by month and
-sha256, and the Debian base image by digest. A release-pair bump is two
+`APP_VERSION` and `RUTORRENT_SHA256`, mktorrent, the four theme sets and
+fixdate by version and sha256, the DB-IP database by month and sha256, and the
+Alpine base image by digest. A release-pair bump is two
 versions and three values; Renovate bumps the versions and the sha256s are
 replaced by hand, the same as the qBittorrent image's pins.
 
@@ -459,6 +497,6 @@ there by version and sha256.
 
 The extras keep their own licences, recorded in the tables above: Dracula
 (MIT), ModernUI (GPL-3.0), Material3 (GPL-3.0), club-QuickBox (Unlicense),
-fixdate (MIT), mktorrent (GPL-2.0-or-later), DumpTorrent (GPL-2.0-or-later),
-c-ares (MIT) and curl (curl licence). IP geolocation data is DB-IP Lite,
+fixdate (MIT), mktorrent (GPL-2.0-or-later), c-ares (MIT), mimalloc (MIT)
+and curl (curl licence). IP geolocation data is DB-IP Lite,
 **CC BY 4.0**, attributed to [DB-IP](https://db-ip.com).
