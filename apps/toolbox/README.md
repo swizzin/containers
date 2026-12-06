@@ -2,16 +2,8 @@
 
 The command-line tools a person wants at a shell on a seedbox: torrent creation
 and rTorrent control, media inspection and conversion, archives, transfer, and
-the usual helpers for looking at files.
-
-It is not a service. There is no port, no daemon and no configuration file the
-image needs: the deploying tool starts it as a throwaway pod, mounts the data
-claim at `/data` and a writable empty directory at `$HOME`, attaches a terminal,
-and deletes the pod when the session ends (s5n's `box shell`).
-
-The image runs unprivileged with a read-only root filesystem, as any uid:gid,
-under Pod Security `restricted`. PID 1 is tini and the default command is a login
-shell; there is no s6, no gosu and nothing that changes an owner at startup.
+the usual helpers for looking at files. It is not a service: there is no port,
+no daemon and no configuration file the image needs.
 
 ## Tags
 
@@ -27,7 +19,7 @@ inputs and not for pinning. The version is the image's own: the tool set is what
 a release is, so it moves by hand when the set does, while Renovate moves each
 tool's own pin.
 
-## Runtime contract
+## Running it
 
 ```sh
 docker run --rm -it \
@@ -45,15 +37,42 @@ docker run --rm -it \
 | temp files | `/tmp` (tmpfs) |
 | port | none |
 | health URL | none |
+| path prefix | none: it is a shell, not an HTTP service |
 | entrypoint | `/sbin/tini --` |
 | command | `bash -l` |
 
-The image writes only under `/data`, `$HOME` and `/tmp`; anything else is
-refused, because the root filesystem is read-only. A login shell prints the tool
-list (`toolbox-help`) once, on a terminal only, so `box shell -- <command>` sees
-its command's own output and nothing else.
+The deploying tool starts it as a throwaway pod, mounts the data claim at
+`/data` and a writable empty directory at `$HOME`, attaches a terminal, and
+deletes the pod when the session ends (s5n's `box shell`). The image writes only
+under `/data`, `$HOME` and `/tmp`; anything else is refused, because the root
+filesystem is read-only.
 
-## What is in the image
+A login shell prints the tool list (`toolbox-help`) once, on a terminal only, so
+`box shell -- <command>` sees its command's own output and nothing else.
+
+## Configuration
+
+`rtcontrol` and `rtxmlrpc` take their connection from `RTORRENT_RPC_URL`, so a
+session on a box whose chart sets it needs no setup:
+
+```sh
+docker run --rm -it --read-only --tmpfs /tmp \
+  -e RTORRENT_RPC_URL=http://rtorrent:8000/RPC2 \
+  ghcr.io/swizzin/toolbox:1.0.0 rtcontrol -o name list
+```
+
+The chart sets that variable to the rTorrent container's `/RPC2` path. The URL
+is pyrosimple's `SCGI_URL` setting; an explicit `PYRO_SCGI_URL` wins over it, and
+every other setting lives in `$HOME/.config/pyrosimple/config.toml`, for which
+`/opt/pyrosimple/config.example.toml` is a starting point.
+
+`HOME` is the only configuration root the tools share: shell history, tmux,
+git, pyrosimple's config and SSH's known hosts all live under it, and the
+deploying tool mounts an empty directory there.
+
+## Design notes
+
+### What is in the image
 
 Alpine packages, unless the line says otherwise:
 
@@ -75,21 +94,12 @@ Alpine packages, unless the line says otherwise:
 
 `toolbox-help` prints the same list, one line each, from inside the image.
 
-### rTorrent over RPC
+### pyrosimple's venv
 
-`rtcontrol` and `rtxmlrpc` take their connection from `RTORRENT_RPC_URL`, so a
-session on a box whose chart sets it needs no setup:
-
-```sh
-docker run --rm -it --read-only --tmpfs /tmp \
-  -e RTORRENT_RPC_URL=http://rtorrent:8000/RPC2 \
-  ghcr.io/swizzin/toolbox:1.0.0 rtcontrol -o name list
-```
-
-The chart sets that variable to the rTorrent container's `/RPC2` path. The URL
-is pyrosimple's `SCGI_URL` setting; an explicit `PYRO_SCGI_URL` wins over it, and
-every other setting lives in `$HOME/.config/pyrosimple/config.toml`, for which
-`/opt/pyrosimple/config.example.toml` is a starting point.
+pyrosimple is installed in its own venv because a distribution package would
+fight Alpine's Python. Each command is linked into `/usr/local/bin`, so a login
+shell that resets `PATH` still finds it, and `rtcontrol`/`rtxmlrpc` are links to
+the wrapper that sets `PYRO_SCGI_URL` from `RTORRENT_RPC_URL`.
 
 ### OpenSSH as any uid
 
@@ -108,7 +118,30 @@ Alpine's `7zz` is built without the RAR codec, so `7z` reads 7z, zip and tar
 archives only; `unrar` is the RAR tool here. It lists and extracts every RAR
 version, which is what the image ships it for.
 
-## Building and testing
+### par2's timestamps
+
+par2cmdline-turbo's release tarball has generated autotools files older than its
+`configure.ac`, so make would try to run `aclocal`/`autoheader`; the build gives
+every extracted file one timestamp in the past instead, which keeps make from
+regenerating files that are already complete.
+
+### Process model
+
+The image runs unprivileged with a read-only root filesystem, as any uid:gid,
+under Pod Security `restricted`. PID 1 is tini and the default command is a login
+shell; there is no s6, no gosu and nothing that changes an owner at startup.
+
+## Pins and updating
+
+| pin | where | who bumps it |
+|---|---|---|
+| the image's version | `metadata.yaml` | by hand, when the tool set changes |
+| Alpine base | `ALPINE_IMAGE` by digest | Renovate |
+| `unrar` | `UNRAR_IMAGE` by tag and digest | Renovate, grouped with every other image's |
+| mkbrr | version and two per-arch sha256 values | Renovate moves the version; the checksums are replaced by hand |
+| par2cmdline-turbo | version and sha256 | Renovate moves the version; the checksum is replaced by hand |
+| pyrosimple | `PYROSIMPLE_VERSION` | Renovate |
+| Alpine packages | resolved at build time | nobody: the image digest records the set |
 
 The version lives in `metadata.yaml`; the generic workflows read it there and
 pass it as `APP_VERSION`. The Dockerfile does not default it, so a hand build
@@ -133,15 +166,21 @@ The two fixtures are this repository's own: `fixture.zip` and `fixture.rar` each
 hold one file with one line of text, so testing the archive tools redistributes
 nothing third-party.
 
-## Licence
+## Third-party and licences
+
+| component | licence | where it comes from |
+|---|---|---|
+| mkbrr | GPL-2.0 | the release's static binary |
+| par2cmdline-turbo | GPL-2.0 | built from its release source |
+| pyrosimple | GPL-3.0-or-later | PyPI |
+| bash, sox, git and the rest | each Alpine package's own | the pinned Alpine branch |
+| Python | PSF-2.0 | Alpine |
+| unrar | RARLAB freeware (`LicenseRef-UnRAR`) | `ghcr.io/linuxserver/unrar` |
 
 The Dockerfile, the wrappers and the help text in this directory are
 Apache-2.0 (`LICENSE`). The image is not: it redistributes Alpine packages and
-four tools of their own, each under its own licence. `mkbrr` and `par2cmdline`
-are GPL-2.0, pyrosimple and bash are GPL-3.0-or-later, Alpine's Python is
-PSF-2.0, and the rest carry the licence its Alpine package declares. The
-Dockerfile pins every version and source archive, so the image can be rebuilt
-from them.
+four tools of their own, each under its own licence. The Dockerfile pins every
+version and source archive, so the image can be rebuilt from them.
 
 **unrar** is RARLAB's freeware utility, whose licence permits exactly this:
 
