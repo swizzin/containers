@@ -6,12 +6,15 @@
 # Runs the image the way the chart does: two containers, the daemon and the web
 # UI, sharing one network namespace and one /config, each with a read-only root
 # filesystem, an arbitrary non-root uid (not the image's default user) and
-# tmpfs /tmp. Then checks that the web UI answers, that the default password
-# logs in over /json, that the web UI connects to the daemon without a human,
-# that a torrent can be added and the alert thread survives it (the libtorrent
-# variant the image carries is whatever it imported), that both processes run
-# as the given user, and that /config is the only thing either of them wrote.
-# The same script runs against both libtorrent variants. Prints PASS at the end.
+# tmpfs /tmp. Then checks that the web UI answers, that it needs a login while
+# auth_bypass_subnets is empty, that the default password logs in over /json,
+# that the web UI connects to the daemon and a torrent can be added without the
+# alert thread dying (the libtorrent variant the image carries is whatever it
+# imported), that SessionSettings applies /config/session-settings.json, that
+# an address in auth_bypass_subnets needs no session, that mimalloc is the live
+# allocator, that both processes run as the given user, and that /config is the
+# only thing either of them wrote. The same script runs against both libtorrent
+# variants. Prints PASS at the end.
 
 set -euo pipefail
 
@@ -52,7 +55,7 @@ configured_user=$(docker image inspect -f '{{.Config.User}}' "${image}")
     || bad "image user is 65534:65534 (got: ${configured_user:-none})"
 
 entrypoint=$(docker image inspect -f '{{json .Config.Entrypoint}}' "${image}")
-[[ ${entrypoint} == '["/usr/bin/tini","--"]' ]] \
+[[ ${entrypoint} == '["/sbin/tini","--"]' ]] \
     && ok "entrypoint is tini" \
     || bad "entrypoint is tini (got: ${entrypoint})"
 
@@ -80,6 +83,41 @@ if [[ ${lt_full} =~ ^1\.2\.20\.[0-9]+$ || ${lt_full} =~ ^2\.1\.[0-9]+\.[0-9]+$ ]
     ok "image imports libtorrent ${lt_full}"
 else
     bad "image imports libtorrent 1.2.20.x or 2.1.x (got: ${lt_full:-nothing})"
+fi
+
+if docker run --rm "${image}" sh -c \
+    'find /usr/local/lib /usr/local/lib/python3.12 -name "libboost*" | grep -q .'; then
+    bad "the runtime carries no Boost shared library"
+else
+    ok "the runtime carries no Boost shared library"
+fi
+
+# The chart enables SessionSettings in core.conf and writes the preset file;
+# this is the same first start, with the plugin's own setting one the test can
+# read back and one no libtorrent line knows (which must be skipped).
+cat >"${cfg}/core.conf" <<'JSON'
+{"format": 1, "file": 1}
+{"enabled_plugins": ["SessionSettings"]}
+JSON
+cat >"${cfg}/session-settings.json" <<'JSON'
+{"send_buffer_watermark": 1048576, "not_a_libtorrent_setting": true}
+JSON
+chmod 0666 "${cfg}/core.conf" "${cfg}/session-settings.json"
+
+# Presence of the library is not enough: MIMALLOC_VERBOSE=1 makes the allocator
+# say it initialized inside the process that runs deluged, which is the image's
+# LD_PRELOAD at work and not a file that happens to be in the image.
+mimalloc_out=$(timeout 5 docker run --rm --read-only \
+    --user "${uid}:${uid}" \
+    --tmpfs /tmp:rw,size=64m,mode=1777 \
+    --tmpfs /config:rw,size=16m,mode=1777 \
+    -e MIMALLOC_VERBOSE=1 \
+    "${image}" /usr/local/bin/deluged -d -c /config 2>&1 || true)
+if grep -q 'mimalloc: process init' <<<"${mimalloc_out}"; then
+    ok "mimalloc is the live allocator (MIMALLOC_VERBOSE=1)"
+else
+    bad "mimalloc is the live allocator (MIMALLOC_VERBOSE=1)"
+    head -20 <<<"${mimalloc_out}" >&2
 fi
 
 # --------------------------------------------------------------------------
@@ -155,18 +193,22 @@ sys.exit(0 if status == 200 else 1)
 " >/dev/null 2>&1
 }
 
-ready=0
-for _ in $(seq 1 60); do
-    if probe; then
-        ready=1
-        break
-    fi
-    if [[ $(docker inspect -f '{{.State.Running}}' "${web}") != 'true' ]]; then
-        break
-    fi
-    sleep 1
-done
-if ((ready == 1)); then
+wait_web() {
+    local ready=0
+    for _ in $(seq 1 60); do
+        if probe; then
+            ready=1
+            break
+        fi
+        if [[ $(docker inspect -f '{{.State.Running}}' "${web}") != 'true' ]]; then
+            break
+        fi
+        sleep 1
+    done
+    ((ready == 1))
+}
+
+if wait_web; then
     ok "web UI answers 200 on 127.0.0.1:${port}"
 else
     bad "web UI answers 200 on 127.0.0.1:${port}"
@@ -181,6 +223,25 @@ fi
 # --------------------------------------------------------------------------
 # the JSON API
 # --------------------------------------------------------------------------
+# With auth_bypass_subnets empty (the default) a call carries no session and
+# must be refused. This is the upstream behaviour the patch leaves alone.
+unauth=$(docker exec -i "${web}" python - "${port}" <<'PY' 2>/dev/null || true
+import json
+import sys
+import urllib.request
+
+base = f'http://127.0.0.1:{sys.argv[1]}/json'
+body = json.dumps({'method': 'web.connected', 'params': [], 'id': 1}).encode()
+request = urllib.request.Request(base, body, {'Content-Type': 'application/json'})
+with urllib.request.urlopen(request, timeout=20) as response:
+    reply = json.load(response)
+print('denied' if reply.get('error') is not None else 'allowed')
+PY
+)
+grep -qx 'denied' <<<"${unauth}" \
+    && ok "an empty auth_bypass_subnets still needs a login" \
+    || bad "an empty auth_bypass_subnets still needs a login (got: ${unauth:-nothing})"
+
 json=$(docker exec -i "${web}" python - "${port}" <<'PY' 2>/dev/null || true
 import http.cookiejar
 import json
@@ -229,6 +290,11 @@ print('connected')
 
 print('libtorrent ' + result('core.get_libtorrent_version', []))
 
+# The SessionSettings plugin reads /config/session-settings.json when it is
+# enabled; the chart's preset file is what this read-back proves was applied.
+settings = result('sessionsettings.get_session_settings', [['send_buffer_watermark']])
+print(f'setting {settings.get("send_buffer_watermark")}')
+
 # An added magnet makes libtorrent raise alerts, which is what exercises
 # Deluge's alert thread on this line: on 2.1 wait_for_alert returns bool, so
 # the alert queue is drained without the 1.2-only crash, and an import or
@@ -272,6 +338,10 @@ grep -qx "libtorrent ${lt_full}" <<<"${json}" \
     && ok "core.get_libtorrent_version matches the image (${lt_full})" \
     || bad "core.get_libtorrent_version matches the image (${lt_full}) (got: ${json:-nothing})"
 
+grep -qx 'setting 1048576' <<<"${json}" \
+    && ok "SessionSettings applied send_buffer_watermark from the preset file" \
+    || bad "SessionSettings applied send_buffer_watermark from the preset file (got: ${json:-nothing})"
+
 grep -q '^name deluge-smoke$' <<<"${json}" \
     && ok "the added magnet appears in core.get_torrents_status" \
     || bad "the added magnet appears in core.get_torrents_status (got: ${json:-nothing})"
@@ -280,9 +350,10 @@ grep -qx 'alive' <<<"${json}" \
     && ok "the daemon and its alert thread survive adding a torrent" \
     || bad "the daemon and its alert thread survive adding a torrent (got: ${json:-nothing})"
 
-if docker logs "${daemon}" 2>&1 | grep -q 'Traceback'; then
+daemon_log=$(docker logs "${daemon}" 2>&1 || true)
+if grep -q 'Traceback' <<<"${daemon_log}"; then
     bad "the daemon's log has no traceback"
-    docker logs "${daemon}" >&2 || true
+    printf '%s\n' "${daemon_log}" >&2
 else
     ok "the daemon's log has no traceback"
 fi
@@ -299,6 +370,69 @@ if grep -qF "deluge-web ${version}" <<<"${webreported}"; then
 else
     bad "deluge-web --version reports ${version} (got: ${webreported:-nothing})"
 fi
+
+# --------------------------------------------------------------------------
+# auth_bypass_subnets
+# --------------------------------------------------------------------------
+# The chart's own login fronts the box; a request from its subnet is an admin
+# session, so the second UI does not ask again. The web process reads web.conf
+# at start, so the key arrives with a restart.
+docker rm -f "${web}" >/dev/null 2>&1 || true
+cat >"${cfg}/web.conf" <<'JSON'
+{"format": 1, "file": 2}
+{"auth_bypass_subnets": ["127.0.0.0/8"]}
+JSON
+chmod 0666 "${cfg}/web.conf"
+
+docker run -d --name "${web}" \
+    --network "container:${daemon}" \
+    --read-only \
+    --user "${uid}:${uid}" \
+    --tmpfs /tmp:rw,size=64m,mode=1777 \
+    -v "${cfg}:/config" \
+    "${image}" /usr/local/bin/deluge-web -d -c /config >/dev/null
+
+bypass=""
+if wait_web; then
+    bypass=$(docker exec -i "${web}" python - "${port}" <<'PY' 2>/dev/null || true
+import json
+import sys
+import urllib.request
+
+base = f'http://127.0.0.1:{sys.argv[1]}/json'
+
+
+def call(method, params):
+    body = json.dumps({'method': method, 'params': params, 'id': 1}).encode()
+    request = urllib.request.Request(
+        base, body, {'Content-Type': 'application/json'}
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:
+        reply = json.load(response)
+    if reply.get('error') is not None:
+        print(f'{method}: {reply["error"]}')
+        sys.exit(1)
+    return reply['result']
+
+
+print('session ' + str(call('auth.check_session', [])))
+hosts = call('web.get_hosts', [])
+call('web.connect', [hosts[0][0]])
+print('connected ' + str(call('web.connected', [])))
+print('login ' + str(call('auth.login', ['deluge'])))
+PY
+    )
+fi
+
+grep -qx 'session True' <<<"${bypass}" \
+    && ok "a listed subnet has an admin session without a cookie" \
+    || bad "a listed subnet has an admin session without a cookie (got: ${bypass:-nothing})"
+grep -qx 'connected True' <<<"${bypass}" \
+    && ok "a listed subnet connects to the daemon without a login" \
+    || bad "a listed subnet connects to the daemon without a login (got: ${bypass:-nothing})"
+grep -qx 'login True' <<<"${bypass}" \
+    && ok "auth.login still succeeds from a listed subnet" \
+    || bad "auth.login still succeeds from a listed subnet (got: ${bypass:-nothing})"
 
 # --------------------------------------------------------------------------
 # process

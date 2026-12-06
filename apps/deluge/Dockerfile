@@ -3,34 +3,34 @@
 # Deluge, headless: the daemon and the web UI from one image.
 #
 # Built from the Deluge sdist on PyPI, pinned by version and by the sha256 of
-# the source archive. The libtorrent Python bindings are built here from
-# libtorrent's own release, pinned by version and sha256: no wheel carries the
-# 1.2 line for this interpreter, and the 2.1 line is built with the ABI the
-# release expects (README). There is no GTK client and none of its
-# dependencies: the image holds `deluged` and `deluge-web` only, and a pod that
-# wants both runs the same image twice with a different command.
+# the source archive, with one small patch (web-auth-bypass.patch). The
+# libtorrent Python bindings are compiled from libtorrent's own release into a
+# single self-contained extension module: Boost.Python and libtorrent's C++ core
+# are linked statically, so the runtime carries no libboost_* and no
+# libtorrent-rasterbar.so. mimalloc is preloaded into the Python process.
+#
+# There is no GTK client and none of its dependencies: the image holds
+# `deluged` and `deluge-web` only, and a pod that wants both runs the same image
+# twice with a different command. The two libtorrent lines (2.1.3 default,
+# 1.2.20) are two builds of this one Dockerfile.
 #
 # The version is not defaulted: the generic workflows read it from
 # metadata.yaml and pass APP_VERSION, so a hand build passes it too (README).
-# The runtime carries Python, the compiled extension module and its shared
-# libraries, no build toolchain and no shell entrypoint: tini is PID 1 and
-# starts one of the two entry points directly.
+# PID 1 is tini and starts one of the two entry points directly.
 
-ARG PYTHON_IMAGE=docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+ARG PYTHON_IMAGE=docker.io/library/python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
 
 ###############################################################################
 # build
 ###############################################################################
 FROM ${PYTHON_IMAGE} AS build
 
-ARG APP_VERSION
-
 # The libtorrent line, as the exact release tag's version. The tag is
-# `v<version>` on arvidn/libtorrent and the tarball is the release asset. The
-# matrix builds two images from this Dockerfile: 2.1.3 is the default (Deluge's
-# own CI runs the 2.1 line, and 2.1 changed wait_for_alert to return bool,
-# which is what keeps Deluge 2.2.0's alert thread from the 1.2-only crash), and
-# 1.2.20 is offered for parity with the qBittorrent image's default variant.
+# `v<version>` on arvidn/libtorrent and the tarball is the release asset. 2.1.3
+# is the default: Deluge's own CI runs the 2.1 line, and 2.1 changed
+# wait_for_alert to return bool, which is what keeps Deluge 2.2.0's alert thread
+# from the 1.2-only crash. 1.2.20 is offered for parity with the qBittorrent
+# image's default variant.
 # apps/qbittorrent/patches/libtorrent/<version>/ is where a compiled-defaults
 # patch would be applied if this image ever gained a profile axis; this build
 # applies none.
@@ -38,51 +38,52 @@ ARG LIBTORRENT_VERSION=2.1.3
 ARG LIBTORRENT_SHA256=de05681acc564651211b4351af7d633a7a225587f0604611d657729dec299ae6
 
 # Boost is the libtorrent bindings' only build dependency that Python does not
-# bring: Boost.Python is linked by the extension module. Debian bookworm ships
-# 1.74, whose Boost.Python does not compile against Python 3.12, so it is built
-# from source here. The version and the tarball's name move together; the
-# checksum is a person's half of a Renovate bump (see .github/renovate.json).
+# bring: Boost.Python is linked into the extension module. Debian's and Alpine's
+# packaged Boost are too old for Python 3.12, so it is built from source,
+# statically (link=static) and with -fPIC, and never reaches the runtime.
+# The version and the tarball's name move together; the checksum is a person's
+# half of a Renovate bump (see .github/renovate.json).
 ARG BOOST_VERSION=1.86.0
 ARG BOOST_TARBALL=boost_1_86_0
 ARG BOOST_SHA256=2575e74ffc3ef1cd0babac2c1ee8bdb5782a0ee672b1912da40e5b4b591ca01f
 
-LABEL org.opencontainers.image.source="https://github.com/swizzin/containers" \
-      org.opencontainers.image.licenses="GPL-3.0-or-later" \
-      org.opencontainers.image.version="${APP_VERSION}" \
-      org.opencontainers.image.description="Deluge ${APP_VERSION}"
+# mimalloc, preloaded into the Python process (README "Why mimalloc"). 3.5.4 is
+# deliberate: the 3.6 line turns the profiler on by default. The tag and the
+# archive's sha256 are two ARGs because Renovate cannot compute the second.
+ARG MIMALLOC_TAG=v3.5.4
+ARG MIMALLOC_SHA256=36e9b5bf1bb703567a0347491721ce2098000db8284dc55cd53d211452723cdb
 
-# hadolint ignore=DL3008
-RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-        build-essential binutils ca-certificates cmake ninja-build \
-        libssl-dev pkg-config zlib1g-dev; \
-    rm -rf /var/lib/apt/lists/*
+# hadolint ignore=DL3018
+RUN apk add --no-cache \
+        build-base binutils cmake ninja linux-headers openssl-dev zlib-dev
 
 ADD --checksum=sha256:${BOOST_SHA256} \
     https://archives.boost.io/release/${BOOST_VERSION}/source/${BOOST_TARBALL}.tar.gz \
     /tmp/boost.tar.gz
 
-# Only Boost.Python is built and installed. The ABI tag in the library name is
-# the interpreter's (`python312`), which is what the libtorrent build asks for.
+# Only Boost.Python is built and installed, as a static -fPIC library. The ABI
+# tag in the name is the interpreter's (`python312`), which is what the
+# libtorrent build asks for.
 # hadolint ignore=DL3003
 RUN set -eux; \
     tar xzf /tmp/boost.tar.gz -C /tmp; \
     cd "/tmp/${BOOST_TARBALL}"; \
     ./bootstrap.sh --prefix=/opt/boost --with-python=/usr/local/bin/python3.12; \
-    ./b2 -j"$(nproc)" --with-python variant=release link=shared runtime-link=shared \
-        cxxstd=17 install; \
-    cd /; rm -rf /tmp/boost.tar.gz "/tmp/${BOOST_TARBALL}"
+    ./b2 -j"$(nproc)" --with-python variant=release link=static \
+        runtime-link=shared cxxstd=17 cxxflags=-fPIC install; \
+    cd /; rm -rf /tmp/boost.tar.gz "/tmp/${BOOST_TARBALL}"; \
+    test -f /opt/boost/lib/libboost_python312.a; \
+    test ! -e /opt/boost/lib/libboost_python312.so
 
 ADD --checksum=sha256:${LIBTORRENT_SHA256} \
     https://github.com/arvidn/libtorrent/releases/download/v${LIBTORRENT_VERSION}/libtorrent-rasterbar-${LIBTORRENT_VERSION}.tar.gz \
     /tmp/libtorrent.tar.gz
 
-# CMake rather than b2: it builds the static C++ core into the extension module
-# and installs that module where this interpreter imports it, so the runtime
-# needs no libtorrent-rasterbar.so of its own. Debian's CMake is older than the
-# Boost release, so it is told not to look for Boost's own CMake package and
-# to read the installation from BOOST_ROOT instead.
+# CMake rather than b2: it builds the C++ core statically into the extension
+# module and installs that module where this interpreter imports it. Alpine's
+# musl loader resolves an extension's symbols at load time and will not fall
+# back to the executable the way glibc does, so libpython is linked last
+# (CMAKE_CXX_STANDARD_LIBRARIES) and becomes the module's DT_NEEDED entry.
 #
 # libtorrent's CMake maps `deprecated-functions` to ABI 2 while its b2 build and
 # its published Python wheels map it to ABI 1 (CMakeLists.txt:745, Jamfile:703);
@@ -103,21 +104,67 @@ RUN set -eux; \
         -Dboost-python-module-name=python312 \
         -Dpython-bindings=ON \
         -Dpython-install-system-dir=ON \
-        -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF; \
+        -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF \
+        -DCMAKE_CXX_STANDARD_LIBRARIES="-L/usr/local/lib -lpython3.12"; \
     cmake --build /tmp/libtorrent-build -j"$(nproc)"; \
     cmake --install /tmp/libtorrent-build; \
     rm -rf /tmp/libtorrent.tar.gz /tmp/libtorrent-src /tmp/libtorrent-build
 
-# The proof that the extension is the pinned line, and not something the base
-# image happened to carry, comes before anything is copied out of this stage.
-RUN LD_LIBRARY_PATH=/opt/boost/lib python -c "import libtorrent, sys; \
-v = libtorrent.__version__; \
-print('libtorrent', v); \
-sys.exit(0 if v.split('.')[:3] == '${LIBTORRENT_VERSION}'.split('.') else 'libtorrent ' + v + ', expected ${LIBTORRENT_VERSION}')"
+ADD --checksum=sha256:${MIMALLOC_SHA256} \
+    https://github.com/microsoft/mimalloc/archive/refs/tags/${MIMALLOC_TAG}.tar.gz \
+    /tmp/mimalloc.tar.gz
+
+# MI_LIBC_MUSL is what makes mimalloc's own libc calls compatible with this
+# base. The profiler and the security mitigations are off: the image runs on
+# mimalloc's defaults and nothing reads either.
+RUN set -eux; \
+    mkdir -p /tmp/mimalloc-src; \
+    tar xzf /tmp/mimalloc.tar.gz -C /tmp/mimalloc-src --strip-components=1; \
+    cmake -S /tmp/mimalloc-src -B /tmp/mimalloc-build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/mimalloc \
+        -DMI_LIBC_MUSL=ON \
+        -DMI_SECURE=OFF \
+        -DMI_BUILD_SHARED=ON \
+        -DMI_BUILD_STATIC=OFF \
+        -DMI_BUILD_OBJECT=OFF \
+        -DMI_BUILD_TESTS=OFF; \
+    cmake --build /tmp/mimalloc-build -j"$(nproc)"; \
+    cmake --install /tmp/mimalloc-build; \
+    rm -rf /tmp/mimalloc.tar.gz /tmp/mimalloc-src /tmp/mimalloc-build; \
+    test -e /opt/mimalloc/lib/libmimalloc.so
+
+# The proof that the extension is the pinned line, that it carries no Boost
+# shared library, and that mimalloc is live in the process, before anything is
+# copied out of this stage.
+RUN set -eux; \
+    LD_PRELOAD=/opt/mimalloc/lib/libmimalloc.so MIMALLOC_VERBOSE=1 \
+        python -c "import libtorrent; print('libtorrent', libtorrent.__version__)" \
+        >/tmp/probe.log 2>&1; \
+    cat /tmp/probe.log; \
+    grep -q "libtorrent ${LIBTORRENT_VERSION}" /tmp/probe.log; \
+    grep -q 'mimalloc: process init' /tmp/probe.log; \
+    readelf -d /usr/local/lib/python3.12/site-packages/libtorrent*.so > /tmp/needed.txt; \
+    if grep -q 'libboost' /tmp/needed.txt; then \
+        printf 'the extension still links a Boost shared library\n' >&2; exit 1; \
+    fi
 
 RUN set -eux; \
     strip --strip-unneeded /usr/local/lib/python3.12/site-packages/libtorrent*.so; \
-    strip --strip-unneeded /opt/boost/lib/libboost_python312.so.*
+    strip --strip-unneeded /opt/mimalloc/lib/libmimalloc.so.*
+
+###############################################################################
+# plugin
+###############################################################################
+# The SessionSettings core plugin is built here as an egg, the form Deluge's
+# plugin manager scans for in its plugins directory.
+FROM ${PYTHON_IMAGE} AS plugin
+
+RUN pip install --no-cache-dir "setuptools<82"
+
+COPY plugin/ /src/
+WORKDIR /src
+RUN python setup.py -q bdist_egg
 
 ###############################################################################
 # runtime
@@ -138,64 +185,80 @@ LABEL org.opencontainers.image.source="https://github.com/swizzin/containers" \
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# tini is PID 1. Package versions are not pinned: the base image's Debian
-# release branch supplies them at build time and the pushed digest records the
-# set a build got.
-# hadolint ignore=DL3008
-RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends tini; \
-    rm -rf /var/lib/apt/lists/*
+# tini is PID 1. libstdc++ is the extension module's DT_NEEDED beyond the base
+# image's own libraries; the stock python:alpine image does not carry it.
+# Package versions are not pinned: the base image's Alpine release branch
+# supplies them at build time and the pushed digest records the set a build got.
+# hadolint ignore=DL3018
+RUN apk add --no-cache tini libstdc++
 
 ADD --checksum=sha256:${DELUGE_SHA256} \
     https://pypi.org/packages/source/d/deluge/deluge-${APP_VERSION}.tar.gz \
     /tmp/deluge.tar.gz
 
-# The sdist is the pinned release; its dependencies resolve from PyPI at build
-# time within the ranges it declares, and the image's digest records them. The
-# GTK client is not installed, only the headless entry points.
-#
-# setuptools is bounded below the release that removed pkg_resources: Deluge
-# 2.2.0's plugin manager imports it at startup (deluge/pluginmanagerbase.py:16),
-# so 82.0.0's removal makes both entry points exit on import. pyOpenSSL is
-# bounded below the release that removed CSR support: the daemon generates its
-# RPC TLS certificate with OpenSSL.crypto.X509Req (deluge/crypto_utils.py:112),
-# which 26.3.0 dropped.
+COPY patches/web-auth-bypass.patch /tmp/web-auth-bypass.patch
+
+# The two bounds are Deluge 2.2.0's: pkg_resources (pluginmanagerbase.py:16,
+# removed in setuptools 82; develop fixed it in 8fb098dca839) and X509Req
+# (crypto_utils.py:112, removed in pyOpenSSL 26.3; develop fixed it in c31314dded6a).
+# --no-compile keeps every .pyc out, so a pruned package leaves no bytecode.
+# hadolint ignore=DL3018
 RUN set -eux; \
-    pip install --no-cache-dir "setuptools<82" "pyopenssl<26.3"; \
-    pip install --no-cache-dir /tmp/deluge.tar.gz; \
-    rm -f /tmp/deluge.tar.gz
+    apk add --no-cache patch; \
+    tar xzf /tmp/deluge.tar.gz -C /tmp; \
+    patch -p1 -d "/tmp/deluge-${APP_VERSION}" < /tmp/web-auth-bypass.patch; \
+    pip install --no-cache-dir --no-compile "setuptools<82" "pyopenssl<26.3"; \
+    pip install --no-cache-dir --no-compile "/tmp/deluge-${APP_VERSION}"; \
+    rm -rf /tmp/deluge.tar.gz "/tmp/deluge-${APP_VERSION}" /tmp/web-auth-bypass.patch; \
+    apk del patch
 
 RUN python -c "import importlib.metadata as m, sys; \
 v = m.version('deluge'); \
 sys.exit(0 if v == '${APP_VERSION}' else 'installed deluge ' + v + ', expected ${APP_VERSION}')"
 
-# The extension module and the one shared library it links beyond the base
-# image's own (libssl, libcrypto, libz and libpython are all in it). ldconfig
-# records the library in the image's cache, which a read-only root filesystem
-# still reads.
+# The extension module and mimalloc; the rest of its DT_NEEDED (libpython,
+# libssl, libcrypto, libstdc++, musl) is the base image's own.
 COPY --from=build /usr/local/lib/python3.12/site-packages/libtorrent*.so \
     /usr/local/lib/python3.12/site-packages/
-COPY --from=build /opt/boost/lib/libboost_python312.so* /usr/local/lib/
-RUN set -eux; \
-    ldconfig; \
-    python -c "import libtorrent; print('libtorrent', libtorrent.__version__)"
+COPY --from=build /opt/mimalloc/lib/libmimalloc.so* /usr/local/lib/
+COPY --from=plugin /src/dist/*.egg \
+    /usr/local/lib/python3.12/site-packages/deluge/plugins/
 
-# HOME and the egg cache keep a stray write out of the read-only root
-# filesystem: Deluge's config, plugins, state and generated torrents all live
-# under -c /config, and anything a dependency caches goes to /tmp.
-ENV HOME=/config \
+# The Python toolchain is not part of the runtime: nothing installed here needs
+# pip or wheel, and setuptools stays only for pkg_resources. Deluge's tests and
+# GTK UI, and Twisted's test runner, are not reachable from either entry point.
+RUN set -eux; \
+    site=/usr/local/lib/python3.12/site-packages; \
+    rm -rf "${site}/pip" "${site}/pip-"*.dist-info \
+        "${site}/wheel" "${site}/wheel-"*.dist-info; \
+    rm -f /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.12 \
+        /usr/local/bin/wheel; \
+    rm -rf "${site}/deluge/tests" "${site}/deluge/ui/gtk3" "${site}/deluge/ui/gtkui.py"; \
+    rm -rf "${site}/twisted/test" "${site}/twisted/trial"
+
+# mimalloc is the process allocator, not libtorrent's alone: Python's own
+# objects and every libtorrent worker thread allocate through it. Preloading it
+# also covers both entry points without an LD_PRELOAD prefix in the chart's
+# command. HOME and the egg cache keep a stray write out of the read-only root;
+# Deluge's config, plugins, state and generated torrents all live under
+# -c /config, and anything a dependency caches goes to /tmp.
+ENV LD_PRELOAD=/usr/local/lib/libmimalloc.so \
+    HOME=/config \
     PYTHON_EGG_CACHE=/tmp/python-eggs \
     DELUGE_CONFIG=/config
 
-RUN install -d -o 65534 -g 65534 -m 0755 /config
+RUN set -eux; \
+    mkdir -p /config; \
+    chown 65534:65534 /config; \
+    chmod 0755 /config
 
 USER 65534:65534
 WORKDIR /config
 VOLUME /config
 # 8112 is the web UI, 58846 the daemon's RPC. A pod runs this image twice: the
-# daemon's RPC is pod-internal, the web UI is what the Gateway serves.
+# daemon's RPC is pod-internal unless the chart opts into the thin client, and
+# the web UI is what the Gateway serves.
 EXPOSE 8112 58846
 
-ENTRYPOINT ["/usr/bin/tini", "--"]
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["/usr/local/bin/deluged", "-d", "-c", "/config"]
