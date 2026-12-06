@@ -46,7 +46,7 @@ ARG LT_TAG=v${LT_VERSION}
 
 # One OpenSSL pin for both lines: 3.5 is the supported LTS, and the 1.2 line's
 # Boost does not compile against OpenSSL 4.x's opaque ASN1_STRING.
-ARG OPENSSL_TAG=openssl-3.5.9
+ARG OPENSSL_TAG=openssl-3.5.10
 
 # Boost per libtorrent line; the script resolves the newest release for 2.x, so
 # without a pin two builds of one commit could link different Boosts.
