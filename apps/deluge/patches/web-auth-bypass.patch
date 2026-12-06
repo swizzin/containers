@@ -1,0 +1,67 @@
+--- a/deluge/ui/web/auth.py
++++ b/deluge/ui/web/auth.py
+@@ -7,6 +7,7 @@
+ #
+ 
+ import hashlib
++import ipaddress
+ import logging
+ import os
+ import time
+@@ -129,6 +130,23 @@
+         s.update(password.encode('utf8'))
+         return s.hexdigest() == config['pwd_sha1']
+ 
++    def _bypass_request(self, request):
++        """Return True when the client address is in auth_bypass_subnets."""
++        subnets = self.config['auth_bypass_subnets']
++        if not subnets:
++            return False
++        try:
++            address = ipaddress.ip_address(request.getClientAddress().host)
++        except ValueError:
++            return False
++        for subnet in subnets:
++            try:
++                if address in ipaddress.ip_network(subnet, strict=False):
++                    return True
++            except ValueError:
++                log.warning('Ignoring malformed auth_bypass_subnets entry: %r', subnet)
++        return False
++
+     def check_request(self, request, method=None, level=None):
+         """
+         Check to ensure that a request is authorised to call the specified
+@@ -166,6 +184,10 @@
+                 expires=expires_str,
+             )
+ 
++        if auth_level < AUTH_LEVEL_ADMIN and self._bypass_request(request):
++            auth_level = AUTH_LEVEL_ADMIN
++            request.auth_bypass = True
++
+         if method:
+             if not hasattr(method, '_json_export'):
+                 raise Exception('Not an exported method')
+@@ -223,7 +245,10 @@
+         :returns: True if the session is valid, False if not.
+         :rtype: booleon
+         """
+-        return __request__.session_id is not None
++        return (
++            __request__.session_id is not None
++            or getattr(__request__, 'auth_bypass', False)
++        )
+ 
+     @export
+     def delete_session(self):
+--- a/deluge/ui/web/server.py
++++ b/deluge/ui/web/server.py
+@@ -41,6 +41,7 @@
+     'pwd_sha1': '2ce1a410bcdcc53064129b6d950f2e9fee4edc1e',
+     'session_timeout': 3600,
+     'sessions': {},
++    'auth_bypass_subnets': [],
+     # UI Settings
+     'sidebar_show_zero': False,
+     'sidebar_multiple_filters': True,
