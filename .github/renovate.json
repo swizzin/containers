@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Every pin this repository carries. Two kinds of bump may merge themselves and the rest wait. The base images the Dockerfiles pull are the exceptions: the Alpine and unrar images qBittorrent and rtorrent share, and the simple apps' Python base. qbittorrent-build.yml proves the first two on main before any tag moves (every leg builds, runs apps/qbittorrent/hack/verify-binary.sh and smoke.sh, and pushes only after both pass), and apps-pull-request.yml builds and smoke-tests each simple app on the pull request itself, so a Python base that does not work fails there. Everything rendered into an image (qBittorrent, libtorrent, OpenSSL, mimalloc, the build script, Calibre-Web, Calibre's empty-library schema, rTorrent's release pair with its curl and c-ares, ruTorrent, mkbrr, mktorrent, the GitHub Actions) is a pull request for the maintainer: several of those pins need an edit Renovate cannot make (a libtorrent patch pair regenerated from the new tag, the sha256 of a source tarball). Merging is Renovate's, after the checks on the branch are green (platformAutomerge is off): GitHub's own auto-merge merges the moment a pull request is mergeable, and not every check on this repository is required. The base images are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
+  "description": "Every pin this repository carries. Two kinds of bump may merge themselves and the rest wait. The base images the Dockerfiles pull are the exceptions: the Alpine image qBittorrent and rtorrent share and the simple apps' Python base (unrar is not one: linuxserver ships RARLAB's betas, so its bump waits). qbittorrent-build.yml proves Alpine on main before any tag moves (every leg builds, runs apps/qbittorrent/hack/verify-binary.sh and smoke.sh, and pushes only after both pass), and apps-pull-request.yml builds and smoke-tests each simple app on the pull request itself, so a Python base that does not work fails there. Everything rendered into an image (qBittorrent, libtorrent, OpenSSL, mimalloc, the build script, Calibre-Web, Calibre's empty-library schema, rTorrent's release pair with its curl and c-ares, ruTorrent, mkbrr, mktorrent, the GitHub Actions) is a pull request for the maintainer: several of those pins need an edit Renovate cannot make (a libtorrent patch pair regenerated from the new tag, the sha256 of a source tarball). Merging is Renovate's, after the checks on the branch are green (platformAutomerge is off): GitHub's own auto-merge merges the moment a pull request is mergeable, and not every check on this repository is required. The base images are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
   "extends": [
     "config:recommended"
   ],
@@ -413,10 +413,9 @@
       "allowedVersions": "/^3\\.5\\.\\d+$/"
     },
     {
-      "description": "A base image may merge itself once the branch's checks are green: apps-pull-request.yml builds and smoke-tests each simple app on the pull request, and qbittorrent-build.yml on main builds every qBittorrent leg and pushes only after its checks pass. So a broken Alpine or unrar digest leaves the registry as it was, which is why this one class of bump does not need a person.",
+      "description": "A base image may merge itself once the branch's checks are green: apps-pull-request.yml builds and smoke-tests each simple app on the pull request, and qbittorrent-build.yml on main builds every qBittorrent leg and pushes only after its checks pass. So a broken Alpine digest leaves the registry as it was, which is why this one class of bump does not need a person.",
       "matchDepNames": [
-        "docker.io/library/alpine",
-        "ghcr.io/linuxserver/unrar"
+        "docker.io/library/alpine"
       ],
       "automerge": true
     },
@@ -506,6 +505,15 @@
         "noctuum/rutorrent-plugin-fixdate"
       ],
       "groupName": "rtorrent themes and plugins"
+    },
+    {
+      "description": "unrar comes from linuxserver's image, which builds whatever RARLAB last published, betas included: its 7.3.2-ls19 carries UNRAR 7.30 beta 2. The pin is tag and digest, the tag is read as <major>.<minor>.<patch>-ls<build>, and a bump waits for the maintainer, who checks the version the binary prints (`docker run --rm --entrypoint /usr/bin/unrar-alpine <image>`) before merging. Every image carries the same pin, so one pull request moves them all.",
+      "matchDepNames": [
+        "ghcr.io/linuxserver/unrar"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-ls(?<build>\\d+)$",
+      "groupName": "unrar",
+      "automerge": false
     }
   ]
 }

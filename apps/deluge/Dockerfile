@@ -24,7 +24,7 @@ ARG PYTHON_IMAGE=docker.io/library/python:3.12-alpine@sha256:c5ba3deef00c7758561
 # .rar (deluge/plugins/Extractor/deluge_extractor/core.py:61-70). The binary is
 # the one every image here uses, from the same digest, so one unrar reaches all
 # of them; the Renovate rule for that dep bumps them together.
-ARG UNRAR_IMAGE=ghcr.io/linuxserver/unrar@sha256:48c0ce2609bb3c35764956bbd9395e95b177421e3c74b3628c3676029f24f2e0
+ARG UNRAR_IMAGE=ghcr.io/linuxserver/unrar:7.2.7-ls18@sha256:48c0ce2609bb3c35764956bbd9395e95b177421e3c74b3628c3676029f24f2e0
 
 ###############################################################################
 # build
