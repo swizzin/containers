@@ -23,7 +23,7 @@ ARG LIBTORRENT_SHA256=de05681acc564651211b4351af7d633a7a225587f0604611d657729dec
 # Boost.Python is the extension's only build dependency Python does not bring.
 # It is built statically with -fPIC; Debian's and Alpine's packaged Boost are
 # too old for Python 3.12.
-ARG BOOST_VERSION=1.86.0
+ARG BOOST_VERSION=1.92.0
 ARG BOOST_TARBALL=boost_1_86_0
 ARG BOOST_SHA256=2575e74ffc3ef1cd0babac2c1ee8bdb5782a0ee672b1912da40e5b4b591ca01f
 
