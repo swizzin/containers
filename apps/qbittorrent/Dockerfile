@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 #
 # qBittorrent 5.3.1 on libtorrent 1.2.20 or 2.1.3, static musl; README.md has
 # the runtime contract, the design notes and the pins.

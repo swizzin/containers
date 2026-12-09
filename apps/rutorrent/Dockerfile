@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 
 # ruTorrent, its plugins and the programs they run, on Alpine with PHP 8.4. The
 # tree is served by php-fpm from /srv/rutorrent, a volume the chart populates

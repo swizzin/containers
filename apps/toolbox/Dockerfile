@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 #
 # The seedbox's command-line tools; README.md has the runtime contract, the
 # design notes and the pins.
