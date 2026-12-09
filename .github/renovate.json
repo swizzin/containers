@@ -54,15 +54,16 @@
     },
     {
       "customType": "regex",
-      "description": "libtorrent, in every place the repository names a release: the qBittorrent Dockerfile's LT_VERSION default, each leg's lt: in qbittorrent-build.yml's two matrices, and the manifest job's add lines. All three shapes are one dependency on purpose, so a bump is one pull request that moves the default and the matrix together and cannot leave qbittorrent-build.yml naming a release the Dockerfile no longer defaults to. apps/qbittorrent/patches/libtorrent/<version>/ has to exist for the new tag or apps/qbittorrent/hack/versions.sh refuses to name a tag at all, so renovate-pins.yml runs apps/qbittorrent/hack/lt-patches.sh <version> and commits the pair; lt-patches.sh stops on a line upstream has restated, and that stop is the one libtorrent bump that waits for a person. The two package rules below keep each line inside its own major.minor.",
+      "description": "libtorrent, in every place the repository names a release: the qBittorrent Dockerfile's LT_VERSION default, each leg's lt: in qbittorrent-build.yml's two matrices and qbittorrent-pull-request.yml's legs, and the manifest job's add lines. All three shapes are one dependency on purpose, so a bump is one pull request that moves the default and the matrix together and cannot leave qbittorrent-build.yml naming a release the Dockerfile no longer defaults to. apps/qbittorrent/patches/libtorrent/<version>/ has to exist for the new tag or apps/qbittorrent/hack/versions.sh refuses to name a tag at all, so renovate-pins.yml runs apps/qbittorrent/hack/lt-patches.sh <version> and commits the pair; lt-patches.sh stops on a line upstream has restated, and that stop is the one libtorrent bump that waits for a person. The two package rules below keep each line inside its own major.minor.",
       "managerFilePatterns": [
         "/^apps\\/qbittorrent\\/Dockerfile$/",
-        "/^apps\\/qbittorrent\\/qbittorrent-build\\.yml$/"
+        "/^\\.github\\/workflows\\/qbittorrent-build\\.yml$/",
+        "/^\\.github\\/workflows\\/qbittorrent-pull-request\\.yml$/"
       ],
       "matchStrings": [
         "ARG LT_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
         "- \\{ name: lt[0-9]+\\.[0-9]+\\.[0-9]+-[a-z0-9-]+,\\s+lt: (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+),",
-        "\\n\\s+add (?:base|10g) (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\\n"
+        "\\s+add (?:base|10g) (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
       ],
       "depNameTemplate": "arvidn/libtorrent",
       "datasourceTemplate": "github-tags",

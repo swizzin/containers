@@ -31,12 +31,9 @@ on:
       - '.github/workflows/qbittorrent-image.yml'
   workflow_dispatch:
 
-# The same three the image jobs grant, so a called leg inherits a complete set
-# whichever level GitHub reads the grant from.
+# Read-only by default; the three jobs grant what each one pushes and signs.
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 concurrency:
   group: build-${{ github.ref }}
