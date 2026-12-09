@@ -474,6 +474,18 @@
       "automerge": false
     },
     {
+      "description": "cosign, the installer action and the release it installs, moves apart from the other actions: it is what signs every image and manifest, and the verify commands in README.md are written against its signatures, so a bump is checked by a signed push on main and a cosign verify of it, not by the pull request's lint. Not automerged.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "sigstore/cosign-installer",
+        "sigstore/cosign"
+      ],
+      "groupName": "cosign",
+      "automerge": false
+    },
+    {
       "description": "The Python base stays on the 3.12 line: the app and its wheels are tested there, and a minor bump is a new interpreter to read, not a digest to follow. Within 3.12 only the digest moves.",
       "matchDepNames": [
         "docker.io/library/python"

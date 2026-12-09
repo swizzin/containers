@@ -4,6 +4,11 @@
 # actionlint cannot see the label): it is labelled with the CPU
 # microarchitecture it has, because a znver3 binary cannot be built or smoked on
 # anything older. The baseline legs run on GitHub-hosted runners.
+#
+# ubuntu-26.04 is GitHub-hosted (generally available since 2026-09-17), but no
+# actionlint release knows it yet (1.7.12 is the newest); it is listed here
+# until the pinned actionlint does, and then removed.
 self-hosted-runner:
   labels:
     - znver3
+    - ubuntu-26.04
