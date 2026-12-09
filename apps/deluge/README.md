@@ -102,7 +102,7 @@ app does not serve.
 ### What is in the image
 
 - Deluge 2.2.0, the daemon and the web UI.
-- libtorrent 2.1.3 or 1.2.20 and Boost.Python 1.86.0, both linked statically into
+- libtorrent 2.1.3 or 1.2.20 and Boost.Python 1.92.0, both linked statically into
   the one extension module.
 - mimalloc 3.7.1, preloaded.
 - `unrar` 7.23 (from `ghcr.io/linuxserver/unrar`, Alpine build).
@@ -340,7 +340,7 @@ under `MIMALLOC_VERBOSE=1`, that `unrar` runs, the uid, PID 1, and that
 |---|---|---|
 | Deluge 2.2.0 | `metadata.yaml`, the PyPI URL and `DELUGE_SHA256` | Renovate moves `metadata.yaml`; the checksum is replaced by hand |
 | libtorrent 2.1.3 / 1.2.20 | `LIBTORRENT_VERSION` + `LIBTORRENT_SHA256`, per variant in `metadata.yaml` | Renovate moves versions; the checksums are replaced by hand |
-| Boost 1.86.0 | `BOOST_VERSION`, `BOOST_TARBALL`, `BOOST_SHA256` | Renovate moves the version; the rest by hand |
+| Boost 1.92.0 | `BOOST_VERSION`, `BOOST_SHA256` | Renovate moves the version; the rest by hand |
 | mimalloc v3.7.1 | `MIMALLOC_TAG` + `MIMALLOC_SHA256` | Renovate moves the tag; the checksum is replaced by hand |
 | Python base, unrar | `PYTHON_IMAGE`, `UNRAR_IMAGE` by digest | Renovate |
 | Alpine packages, PyPI dependencies | resolved at build time | nobody: the image digest records the set |

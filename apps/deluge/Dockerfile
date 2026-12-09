@@ -22,10 +22,10 @@ ARG LIBTORRENT_SHA256=de05681acc564651211b4351af7d633a7a225587f0604611d657729dec
 
 # Boost.Python is the extension's only build dependency Python does not bring.
 # It is built statically with -fPIC; Debian's and Alpine's packaged Boost are
-# too old for Python 3.12.
+# too old for Python 3.12. The tarball is the b2-nodocs asset of boostorg/boost's
+# release, named by the version as Renovate writes it.
 ARG BOOST_VERSION=1.92.0
-ARG BOOST_TARBALL=boost_1_86_0
-ARG BOOST_SHA256=2575e74ffc3ef1cd0babac2c1ee8bdb5782a0ee672b1912da40e5b4b591ca01f
+ARG BOOST_SHA256=e2a814b3a158ab482c7a3d330f8bf5a7a8423d258a4e2fb396996e00fcee2111
 
 # mimalloc, preloaded into the Python process (README "Why mimalloc"). The same
 # release qBittorrent pins; a Renovate rule groups them.
@@ -37,7 +37,7 @@ RUN apk add --no-cache \
         build-base binutils cmake ninja linux-headers openssl-dev zlib-dev
 
 ADD --checksum=sha256:${BOOST_SHA256} \
-    https://archives.boost.io/release/${BOOST_VERSION}/source/${BOOST_TARBALL}.tar.gz \
+    https://github.com/boostorg/boost/releases/download/boost-${BOOST_VERSION}/boost-${BOOST_VERSION}-b2-nodocs.tar.gz \
     /tmp/boost.tar.gz
 
 # Only Boost.Python is built, as a static -fPIC library; the ABI tag in its
@@ -45,11 +45,11 @@ ADD --checksum=sha256:${BOOST_SHA256} \
 # hadolint ignore=DL3003
 RUN set -eux; \
     tar xzf /tmp/boost.tar.gz -C /tmp; \
-    cd "/tmp/${BOOST_TARBALL}"; \
+    cd "/tmp/boost-${BOOST_VERSION}"; \
     ./bootstrap.sh --prefix=/opt/boost --with-python=/usr/local/bin/python3.12; \
     ./b2 -j"$(nproc)" --with-python variant=release link=static \
         runtime-link=shared cxxstd=17 cxxflags=-fPIC install; \
-    cd /; rm -rf /tmp/boost.tar.gz "/tmp/${BOOST_TARBALL}"; \
+    cd /; rm -rf /tmp/boost.tar.gz "/tmp/boost-${BOOST_VERSION}"; \
     test -f /opt/boost/lib/libboost_python312.a; \
     test ! -e /opt/boost/lib/libboost_python312.so
 
