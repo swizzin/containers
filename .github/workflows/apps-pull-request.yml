@@ -34,17 +34,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # The diff is between the base commit and the pull request's head, so
-          # both have to be in the clone.
+          # The diff is between the merge commit and its first parent, so both
+          # have to be in the clone.
           fetch-depth: 0
           persist-credentials: false
 
+      # github.sha^1 is main at the merge, so this diff is the pull request's own change, not main's later merges.
       - name: Build the matrix
         id: matrix
         run: |
           set -euo pipefail
           out=$(hack/app-matrix.sh \
-            "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")
+            "${{ github.sha }}^1" "${{ github.sha }}")
           printf 'legs=%s\n' "$(jq -c '.legs' <<<"${out}")" >> "${GITHUB_OUTPUT}"
 
   image:
