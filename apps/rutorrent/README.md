@@ -351,7 +351,7 @@ cannot be checksummed, and Renovate cannot compute a sha256.
 |---|---|---|
 | ruTorrent | [Novik/ruTorrent](https://github.com/Novik/ruTorrent) 5.3.28 | GPL-3.0-or-later |
 | `Dracula` theme | [dracula/rutorrent](https://github.com/dracula/rutorrent) v0.4.2 | MIT |
-| `ModernUI`, `ModernUI-Light` | [blu3bird23/ruTorrent-ModernUI](https://github.com/blu3bird23/ruTorrent-ModernUI) 1.0.2 | GPL-3.0 |
+| `ModernUI`, `ModernUI-Light` | [blu3bird23/ruTorrent-ModernUI](https://github.com/blu3bird23/ruTorrent-ModernUI) 1.0.3 | GPL-3.0 |
 | `Material3` | [sheriffmarley/ruTorrent-Material3](https://github.com/sheriffmarley/ruTorrent-Material3) v1.0.0 | GPL-3.0 |
 | `club-QuickBox` | [QuickBox/club-QuickBox](https://github.com/QuickBox/club-QuickBox) v2.7.2 | Unlicense (public domain) |
 | `fixdate` plugin | [noctuum/rutorrent-plugin-fixdate](https://github.com/noctuum/rutorrent-plugin-fixdate) v0.1.0 | MIT |
