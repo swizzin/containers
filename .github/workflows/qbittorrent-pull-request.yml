@@ -1,0 +1,96 @@
+name: qbittorrent pull request
+
+# The qBittorrent image is proved on main by qbittorrent-build.yml, which is
+# also where it is pushed: until this workflow existed, a qBittorrent or
+# libtorrent pin was unproven until that push ran.
+#
+# So a pull request that touches this app builds, verifies and smoke-tests the
+# one leg per libtorrent line that decides whether the pin works: the default
+# profile on baseline x86-64-v2, on a GitHub-hosted runner. The two 10g legs
+# and the two znver3 legs are not here. The 10g legs differ from the baseline
+# ones only in two compiled defaults, which the Dockerfile checks by name in
+# either profile; the znver3 legs stay on main because only that machine is Zen
+# 3 and their binaries take a SIGILL anywhere else.
+#
+# The legs are the reusable qbittorrent-image.yml, not a copy of it: same build
+# command, same verify-binary.sh and smoke.sh, same tags computed by
+# apps/qbittorrent/hack/versions.sh. Its push, login and signing steps are
+# guarded on `github.ref == 'refs/heads/main'`, and a pull request's ref is
+# refs/pull/<n>/merge, so they never run here: nothing is pushed and nothing is
+# signed. The trigger is pull_request, never pull_request_target, so the run
+# uses the pull request's own workflow files with a read-only token.
+#
+# Calling a job grants the called workflow no more than it holds, so
+# `contents: read` is the whole grant: the legs this file starts write to no
+# registry and mint no signature.
+#
+# There is no paths: filter on the trigger: which files a pull request changed
+# is asked of the merge commit's first parent below, the same way
+# apps-pull-request.yml asks it, so the build starts for this pull request's own
+# change to the app and for nothing main has merged since the branch was cut.
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# Its own group, so the legs do not cancel pull-request.yml's run, and a new
+# push to the branch cancels this build rather than queueing behind it.
+concurrency:
+  group: qbittorrent-pull-request-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: changed app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # github.sha^1 is main at the merge, so this diff is the pull request's own change, not main's later merges.
+      - name: Diff the merge commit against its first parent
+        id: diff
+        run: |
+          set -euo pipefail
+          changed=false
+          if git diff --name-only "${{ github.sha }}^1" "${{ github.sha }}" \
+            | grep -Eq '^(apps/qbittorrent/|\.github/workflows/qbittorrent-)'; then
+            changed=true
+          fi
+          printf 'changed=%s\n' "${changed}" >> "${GITHUB_OUTPUT}"
+
+  image:
+    name: build, verify (${{ matrix.name }})
+    needs: detect
+    if: needs.detect.outputs.changed == 'true'
+    uses: ./.github/workflows/qbittorrent-image.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # One baseline amd64 leg per libtorrent line, named as
+          # qbittorrent-build.yml's matrix names them, so a leg's log and its
+          # main counterpart read as the same thing.
+          - { name: lt1.2.20-amd64, lt: 1.2.20, profile: base, arch: amd64, march: x86-64-v2, platform: linux/amd64, multi: true, runs_on: [ubuntu-24.04] }
+          - { name: lt2.1.3-amd64,  lt: 2.1.3,  profile: base, arch: amd64, march: x86-64-v2, platform: linux/amd64, multi: true, runs_on: [ubuntu-24.04] }
+    with:
+      name: ${{ matrix.name }}
+      lt: ${{ matrix.lt }}
+      profile: ${{ matrix.profile }}
+      arch: ${{ matrix.arch }}
+      march: ${{ matrix.march }}
+      platform: ${{ matrix.platform }}
+      multi: ${{ matrix.multi }}
+      # A workflow input is a scalar, so the runner labels cross the boundary
+      # as JSON, as they do from qbittorrent-build.yml.
+      runs_on: ${{ toJSON(matrix.runs_on) }}

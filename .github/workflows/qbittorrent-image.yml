@@ -9,8 +9,10 @@ name: qbittorrent image
 # two legs on the self-hosted runner, one at a time) — so it has no triggers of
 # its own: no push, no schedule, and above all no pull_request, because a fork
 # must never reach the self-hosted runner and qbittorrent-build.yml's trigger
-# set is the boundary that keeps it out. Nothing but qbittorrent-build.yml may
-# call this.
+# set is the boundary that keeps it out. Only qbittorrent-build.yml and
+# qbittorrent-pull-request.yml call this, and the second one asks for the
+# baseline legs alone: its jobs grant `contents: read`, so a leg it starts
+# cannot push or sign even if a step's `github.ref` guard ever stopped holding.
 #
 # Two things cross — or fail to cross — a reusable-workflow boundary in ways
 # that bite:
@@ -24,10 +26,14 @@ name: qbittorrent image
 #     has to be declared or forwarded with `secrets: inherit`.
 #
 # Permissions are the opposite case: a called workflow can never hold more than
-# its caller grants, so id-token: write for keyless signing has to be granted by
-# qbittorrent-build.yml on both of its image jobs, and is then declared again
-# here so this file says what the leg needs. Both jobs grant contents: read,
-# packages: write and id-token: write.
+# its caller grants, and a job that declares more than the caller grants is a
+# workflow GitHub refuses to start. So this file declares none: the leg runs
+# with its caller's grant, which is what makes one workflow serve both callers.
+# qbittorrent-build.yml grants contents: read, packages: write and id-token:
+# write on both of its image jobs, which is the push and the keyless signature;
+# qbittorrent-pull-request.yml grants contents: read alone, and the leg's login,
+# push and sign steps are main-only, so a pull request's leg cannot use more
+# than that even if the guard stopped holding.
 
 on:
   workflow_call:
@@ -85,15 +91,9 @@ jobs:
     # parallel jobs on the project's runner, against a 6-hour job limit, so 4
     # vCPUs is still nowhere near it; disk (~20 GiB) is the constraint to watch.
     runs-on: ${{ fromJSON(inputs.runs_on) }}
-    # Signing is keyless (see "Sign the pushed digests"), which is what the OIDC
-    # token is for. The caller grants it; this job declares it so the leg's
-    # permission set is readable here too. The job already holds packages:
-    # write, so a signature minted there claims exactly what the push already
-    # claimed.
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
+    # No permissions block: the job holds exactly what its caller granted (see
+    # the header). qbittorrent-build.yml's grant is what pays for the push and
+    # for keyless signing, where the signature claims what the push claimed.
     timeout-minutes: 240
     steps:
       - name: Checkout
