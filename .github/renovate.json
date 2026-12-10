@@ -1,15 +1,18 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Every pin this repository carries. Two kinds of bump may merge themselves and the rest wait. The base images the Dockerfiles pull are the exceptions: the Alpine image qBittorrent, rtorrent and rutorrent share and the simple apps' Python base (unrar is not one: linuxserver ships RARLAB's betas, so its bump waits). qbittorrent-build.yml proves Alpine on main before any tag moves (every leg builds, runs apps/qbittorrent/hack/verify-binary.sh and smoke.sh, and pushes only after both pass), and apps-pull-request.yml builds and smoke-tests each simple app on the pull request itself, so a Python base that does not work fails there. Everything rendered into an image (qBittorrent, libtorrent, OpenSSL, mimalloc, the build script, Calibre-Web, Calibre's empty-library schema, rTorrent's release pair with its curl and c-ares, ruTorrent with its themes and mkbrr, the GitHub Actions) is a pull request for the maintainer: several of those pins need an edit Renovate cannot make (a libtorrent patch pair regenerated from the new tag, the sha256 of a source tarball). Merging is Renovate's, after the checks on the branch are green (platformAutomerge is off): GitHub's own auto-merge merges the moment a pull request is mergeable, and not every check on this repository is required. The base images are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
+  "description": "Every pin this repository carries, and what moves without a person. This is a rolling repository: a bump merges itself once the branch's checks are green, majors included, and the build is the gate -- a bump whose build fails stays red and open, and no rule here holds a version back by hand. .github/workflows/renovate-pins.yml does the mechanical half of a bump on the pull request itself: it runs hack/pins.sh --write over the app Dockerfiles the branch changes, which writes the sha256 of every ADD --checksum URL, the ones a variant's metadata.yaml build_args name included, and it regenerates apps/qbittorrent/patches/libtorrent/<version>/ with apps/qbittorrent/hack/lt-patches.sh when qBittorrent's libtorrent line moves. Its push carries the Renovate Pins App's token, so the build that proves the pin runs on the branch, and that App's address is in gitIgnoredAuthors so Renovate keeps rebasing a branch the bot committed to. What is checked: qbittorrent-pull-request.yml builds one baseline amd64 leg per libtorrent line on the pull request, apps-pull-request.yml builds and smoke-tests each simple app, pull-request.yml runs the linters plus the unrar gate (whose failure means linuxserver shipped a RARLAB beta -- an expected wait, not a break), and .github/workflows/ci-failing.yml turns a failure on main or on a renovate/ branch into one CI failing issue, commented on until main is green again. Two fences stay, and they mark an image's identity rather than holding a version back: each libtorrent line inside its own major.minor, and OpenSSL on 3.5, the LTS line both libtorrent lines are built against. The base images the Dockerfiles pull are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
   "extends": [
     "config:recommended"
   ],
-  "automerge": false,
+  "automerge": true,
   "platformAutomerge": false,
+  "gitIgnoredAuthors": [
+    "367165185+renovate-pins[bot]@users.noreply.github.com"
+  ],
   "customManagers": [
     {
       "customType": "regex",
-      "description": "qBittorrent itself, from its release tags. QBT_VERSION is the ARG every other copy of the version is read from -- the image tag, the OCI label, BUILD-INFO and both check scripts -- so this is the one line a qBittorrent bump changes. extractVersion drops the release- prefix, so the ARG keeps the bare version; the three numeric parts the pattern demands are what keep a -beta or -rc tag out of a pull request. Not automerged: a qBittorrent release is a new image with new defaults and a new session, and nothing here can build one on a pull request.",
+      "description": "qBittorrent itself, from its release tags. QBT_VERSION is the ARG every other copy of the version is read from -- the image tag, the OCI label, BUILD-INFO and both check scripts -- so this is the one line a qBittorrent bump changes. extractVersion drops the release- prefix, so the ARG keeps the bare version; the three numeric parts the pattern demands are what keep a -beta or -rc tag out of a pull request. A release is a new image with new defaults and a new session, so the pull request's own build -- one baseline amd64 leg per libtorrent line, apps/qbittorrent/hack/verify-binary.sh and smoke.sh -- is what merges it.",
       "managerFilePatterns": [
         "/^apps\\/qbittorrent\\/Dockerfile$/"
       ],
@@ -23,7 +26,7 @@
     },
     {
       "customType": "regex",
-      "description": "OpenSSL, shared by both libtorrent lines. The tag is pinned to the 3.5 LTS line and the package rule below allows only 3.5.x: 4.x does not compile here, because libtorrent 1.2's Boost asio reads ASN1_STRING fields that 4.0 made opaque, so a 4.x pull request would be a build failure with a long explanation attached. Not automerged: a tag bump is a build and a look at what it changed.",
+      "description": "OpenSSL, shared by both libtorrent lines. The tag is pinned to the 3.5 LTS line and the package rule below allows only 3.5.x: 4.x does not compile here, because libtorrent 1.2's Boost asio reads ASN1_STRING fields that 4.0 made opaque. A bump within 3.5 merges itself once both libtorrent lines have built on the pull request.",
       "managerFilePatterns": [
         "/^apps\\/qbittorrent\\/Dockerfile$/"
       ],
@@ -37,7 +40,7 @@
     },
     {
       "customType": "regex",
-      "description": "mimalloc, the allocator every build links. The tag and the tarball's sha256 are two ARGs because Renovate cannot compute the second: a bump lands as a pull request that changes MIMALLOC_TAG alone, the Dockerfile's ADD --checksum then refuses the new tarball, and the maintainer replaces MIMALLOC_SHA256 by hand from the release before the build runs. That is the intended shape of this pull request, not a broken one. Not automerged, for the same reason: the second half of the bump is a person's.",
+      "description": "mimalloc, the allocator every build links. The tag and the tarball's sha256 are two ARGs because Renovate reads a version and nothing else: a bump changes MIMALLOC_TAG alone, and hack/pins.sh --write in .github/workflows/renovate-pins.yml fills MIMALLOC_SHA256 from the tarball the new tag serves. The pull request's build then reads the allocator's configure defaults, which is what makes a mimalloc bump more than a hash.",
       "managerFilePatterns": [
         "/^apps\\/qbittorrent\\/Dockerfile$/"
       ],
@@ -51,15 +54,16 @@
     },
     {
       "customType": "regex",
-      "description": "libtorrent, in every place the repository names a release: the qBittorrent Dockerfile's LT_VERSION default, each leg's lt: in qbittorrent-build.yml's two matrices, and the manifest job's add lines. All three shapes are one dependency on purpose, so a bump is one pull request that moves the default and the matrix together and cannot leave qbittorrent-build.yml naming a release the Dockerfile no longer defaults to. It is not automerged, and it is not a one-line change: apps/qbittorrent/patches/libtorrent/<version>/ has to exist for the new tag or apps/qbittorrent/hack/versions.sh refuses to name a tag at all, so the bump brings a run of apps/qbittorrent/hack/lt-patches.sh <version> and the new patch pair with it. The two package rules below keep each libtorrent line inside its own major.minor.",
+      "description": "libtorrent, in every place the repository names a release: the qBittorrent Dockerfile's LT_VERSION default, each leg's lt: in qbittorrent-build.yml's two matrices and qbittorrent-pull-request.yml's legs, and the manifest job's add lines. All three shapes are one dependency on purpose, so a bump is one pull request that moves the default and the matrix together and cannot leave qbittorrent-build.yml naming a release the Dockerfile no longer defaults to. apps/qbittorrent/patches/libtorrent/<version>/ has to exist for the new tag or apps/qbittorrent/hack/versions.sh refuses to name a tag at all, so renovate-pins.yml runs apps/qbittorrent/hack/lt-patches.sh <version> and commits the pair; lt-patches.sh stops on a line upstream has restated, and that stop is the one libtorrent bump that waits for a person. The two package rules below keep each line inside its own major.minor.",
       "managerFilePatterns": [
         "/^apps\\/qbittorrent\\/Dockerfile$/",
-        "/^apps\\/qbittorrent\\/qbittorrent-build\\.yml$/"
+        "/^\\.github\\/workflows\\/qbittorrent-build\\.yml$/",
+        "/^\\.github\\/workflows\\/qbittorrent-pull-request\\.yml$/"
       ],
       "matchStrings": [
         "ARG LT_VERSION=(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)",
         "- \\{ name: lt[0-9]+\\.[0-9]+\\.[0-9]+-[a-z0-9-]+,\\s+lt: (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+),",
-        "\\n\\s+add (?:base|10g) (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\\n"
+        "\\s+add (?:base|10g) (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
       ],
       "depNameTemplate": "arvidn/libtorrent",
       "datasourceTemplate": "github-tags",
@@ -68,7 +72,7 @@
     },
     {
       "customType": "regex",
-      "description": "The build script itself: userdocs/qbittorrent-nox-static, pinned by the commit in its raw URL and by the sha256 of the script beside it. A commit has no version to compare, so git-refs watches the master branch's commit and this digest-style update replaces the 40 characters in the URL; the sha256 is not something Renovate can compute either, so the pull request is a reminder and both values are replaced together by hand. Not automerged: this script picks Qt and every other dependency an image ships, and a bump is a build to read, not a hash to merge.",
+      "description": "The build script itself: userdocs/qbittorrent-nox-static, pinned by the commit in its raw URL and by the sha256 of the script beside it. A commit has no version to compare, so git-refs watches the master branch's commit and this digest-style update replaces the 40 characters in the URL; hack/pins.sh --write then writes the sha256 of the script that commit serves. The pull request's build is the proof, which is what this script deserves: it picks Qt and every other dependency an image ships.",
       "managerFilePatterns": [
         "/^apps\\/qbittorrent\\/Dockerfile$/"
       ],
@@ -82,7 +86,7 @@
     },
     {
       "customType": "regex",
-      "description": "Calibre-Web itself, from its release tags. apps/calibre-web/metadata.yaml's version is the one place the version lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION and tag the image with it. The three numeric parts keep a beta tag out. Not automerged: a release is a new image with new defaults, and the PR's own build and smoke test are the proof, not a reason to skip reading it.",
+      "description": "Calibre-Web itself, from its release tags. apps/calibre-web/metadata.yaml's version is the one place the version lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION and tag the image with it. The three numeric parts keep a beta tag out. hack/pins.sh --write reads APP_VERSION out of that same metadata.yaml and writes CALIBREWEB_SHA256 from the sdist the new version serves, so the pull request's build and smoke test are the check that merges it.",
       "managerFilePatterns": [
         "/^apps\\/calibre-web\\/metadata\\.yaml$/"
       ],
@@ -96,7 +100,7 @@
     },
     {
       "customType": "regex",
-      "description": "jfa-go itself, from its release tags. apps/jfa-go/metadata.yaml's version is the one place the version lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION, and the Dockerfile's tarball URL names it too. A bump is not one value: the Dockerfile's JFA_SHA256 is the new tarball's checksum, which Renovate cannot compute, so its pull request changes metadata.yaml alone, the ADD --checksum refuses the download, and the maintainer replaces the checksum before the build runs. The three numeric parts keep a prerelease tag out. Not automerged: a release is a new image with new defaults, and the PR's own build and smoke test are the proof, not a reason to skip reading it.",
+      "description": "jfa-go itself, from its release tags. apps/jfa-go/metadata.yaml's version is the one place the version lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION, and the Dockerfile's tarball URL names it too. JFA_SHA256 is the new tarball's checksum, and hack/pins.sh --write writes it on the pull request from that same metadata.yaml, so the build that follows has the file the URL serves. The three numeric parts keep a prerelease tag out.",
       "managerFilePatterns": [
         "/^apps\\/jfa-go\\/metadata\\.yaml$/"
       ],
@@ -110,7 +114,7 @@
     },
     {
       "customType": "regex",
-      "description": "Calibre's empty-library schema, fetched at build time so the image can ship a library Calibre-Web accepts (the app cannot create one). The tag and the sha256 are two ARGs because Renovate cannot compute the second: a bump changes CALIBRE_TAG alone, the ADD --checksum refuses the new file, and the maintainer replaces CALIBRE_SHA256 from the new tag before the build runs. A newer schema is also fine for an older image; this pin only has to move when the SQL is worth re-reading. Not automerged, for the same reason as mimalloc.",
+      "description": "Calibre's empty-library schema, fetched at build time so the image can ship a library Calibre-Web accepts (the app cannot create one). The tag and the sha256 are two ARGs: a bump changes CALIBRE_TAG alone and hack/pins.sh --write writes CALIBRE_SHA256 from the file the new tag serves. A newer schema is also fine for an older image; this pin only has to move when the SQL is worth re-reading.",
       "managerFilePatterns": [
         "/^apps\\/calibre-web\\/Dockerfile$/"
       ],
@@ -124,7 +128,7 @@
     },
     {
       "customType": "regex",
-      "description": "Deluge itself, from its PyPI releases. apps/deluge/metadata.yaml's version is the one place the version lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION and tag the image with it. The sdist's sha256 is the other half of a bump (the Dockerfile's ADD --checksum refuses a new archive), so a Renovate pull request is a reminder to read the release and replace DELUGE_SHA256, not something to merge on green. Not automerged: a release is a new image with new defaults, and the PR's own build and smoke test are the proof.",
+      "description": "Deluge itself, from its PyPI releases. apps/deluge/metadata.yaml's version is the one place the version lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION and tag the image with it. DELUGE_SHA256 is the sdist's, written by hack/pins.sh --write from the URL APP_VERSION now names, so the pull request's build and smoke test are the check that merges it.",
       "managerFilePatterns": [
         "/^apps\\/deluge\\/metadata\\.yaml$/"
       ],
@@ -137,7 +141,7 @@
     },
     {
       "customType": "regex",
-      "description": "The libtorrent Python bindings the deluge image compiles, from libtorrent's release tags. Only the 2.1 line is watched: 1.2.20 is the frozen release qBittorrent's default variant carries, and its pin lives in the app's 1.2.20 variant entry. A bump changes the Dockerfile's default and the 2.1 variant's LIBTORRENT_VERSION, and a person then moves that variant's tag suffix and the tarball's sha256 (the ADD --checksum refuses a new archive). The package rules below keep this pin on the 2.1 line with qBittorrent's, in one pull request. Not automerged, for the same reason as Deluge.",
+      "description": "The libtorrent Python bindings the deluge image compiles, from libtorrent's release tags. Only the 2.1 line is watched: 1.2.20 is the frozen release qBittorrent's default variant carries, and its pin lives in the app's 1.2.20 variant entry. A bump changes the Dockerfile's default and the 2.1 variant's LIBTORRENT_VERSION, which is the pair the 2.1 image should build; hack/pins.sh --write writes the sha256 of each, the Dockerfile's default and the variant's in metadata.yaml's build_args alike. The package rules below keep this pin on the 2.1 line with qBittorrent's, in one pull request.",
       "managerFilePatterns": [
         "/^apps\\/deluge\\/Dockerfile$/",
         "/^apps\\/deluge\\/metadata\\.yaml$/"
@@ -153,7 +157,7 @@
     },
     {
       "customType": "regex",
-      "description": "Boost, whose Boost.Python the deluge image links: the tarball is the b2-nodocs asset of the GitHub release, named by the version Renovate writes, and the checksum is a person's half of the bump. Not automerged, for the same reason as mimalloc.",
+      "description": "Boost, whose Boost.Python the deluge image links: the tarball is the b2-nodocs asset of the GitHub release, named by the version Renovate writes, and hack/pins.sh --write writes its checksum. This moves the Dockerfile default, the 2.1 line's; the lt1.2.20 variant pins Boost 1.86.0 in metadata.yaml, because libtorrent 1.2 calls Asio functions Boost 1.87 removed.",
       "managerFilePatterns": [
         "/^apps\\/deluge\\/Dockerfile$/"
       ],
@@ -167,7 +171,7 @@
     },
     {
       "customType": "regex",
-      "description": "mimalloc, preloaded into the deluge image's Python process. It is the same pin as qBittorrent's (grouped below), built as a shared library with qBittorrent's CMake options; the tarball's sha256 is a person's half of a bump (the ADD --checksum refuses a new archive). Not automerged, for the same reason as the other pins.",
+      "description": "mimalloc, preloaded into the deluge image's Python process. It is the same pin as qBittorrent's (grouped below), built as a shared library with qBittorrent's CMake options, and hack/pins.sh --write writes the tarball's sha256 from the new tag exactly as it writes the other two.",
       "managerFilePatterns": [
         "/^apps\\/deluge\\/Dockerfile$/"
       ],
@@ -181,7 +185,7 @@
     },
     {
       "customType": "regex",
-      "description": "mkbrr, the toolbox's torrent creator, from its release tags. The version and the two release archives' sha256 are separate ARGs because Renovate cannot compute a digest: a bump changes MKBRR_VERSION alone, the Dockerfile's ADD --checksum refuses the new archives, and the maintainer replaces MKBRR_LINUX_X86_64_SHA256 and MKBRR_LINUX_ARM64_SHA256 from the release before the build runs. That is the intended shape of this pull request, not a broken one. Not automerged: a new mkbrr is a new torrent writer, and the toolbox's smoke test creates and inspects a torrent with it.",
+      "description": "mkbrr, the toolbox's torrent creator, from its release tags. The version and the two release archives' sha256 are separate ARGs because Renovate reads a version and nothing else: a bump changes MKBRR_VERSION alone, and hack/pins.sh --write fetches both architectures and writes MKBRR_LINUX_X86_64_SHA256 and MKBRR_LINUX_ARM64_SHA256, one ADD --checksum line each. A new mkbrr is a new torrent writer, so the toolbox's smoke test creating and inspecting a torrent with it is what merges the pull request.",
       "managerFilePatterns": [
         "/^apps\\/toolbox\\/Dockerfile$/"
       ],
@@ -195,7 +199,7 @@
     },
     {
       "customType": "regex",
-      "description": "par2cmdline-turbo, the toolbox's par2: Alpine's par2cmdline package is the single-threaded line, so this is built from the release source. Same split as mkbrr, for the same reason: the version moves in a pull request, and PAR2_SHA256 is replaced by hand from the release because Renovate cannot compute a tarball's digest. Not automerged: it is compiled here, so a bump is a build and a read of what changed.",
+      "description": "par2cmdline-turbo, the toolbox's par2: Alpine's par2cmdline package is the single-threaded line, so this is built from the release source. The same split as mkbrr, for the same reason: the version moves in a pull request, hack/pins.sh --write replaces PAR2_SHA256 from the release, and the toolbox's build and smoke test are the proof.",
       "managerFilePatterns": [
         "/^apps\\/toolbox\\/Dockerfile$/"
       ],
@@ -209,7 +213,7 @@
     },
     {
       "customType": "regex",
-      "description": "pyrosimple, the toolbox's rTorrent tools (rtcontrol and the rest), from PyPI. Its dependencies resolve from PyPI at build time within the ranges the release declares, the same way Calibre-Web's do, and the image's digest records the set a build got. Not automerged: a release is a new set of commands and formats, and the smoke test only proves it installed.",
+      "description": "pyrosimple, the toolbox's rTorrent tools (rtcontrol and the rest), from PyPI. Its dependencies resolve from PyPI at build time within the ranges the release declares, the same way Calibre-Web's do, and the image's digest records the set a build got. A bump is proven by the pull request's build and smoke test, which is all that can be proven: the tool installed and runs.",
       "managerFilePatterns": [
         "/^apps\\/toolbox\\/Dockerfile$/"
       ],
@@ -221,7 +225,7 @@
     },
     {
       "customType": "regex",
-      "description": "rTorrent's release pair in apps/rtorrent. The rTorrent release publishes both the rtorrent and the libtorrent tarball at one version, so RTORRENT_VERSION names both URLs, LIBTORRENT_VERSION names the second, and metadata.yaml's version is the same release; a bump is one version plus two hand-replaced sha256s (the ADD --checksum refuses the new files until they are). It stays on the 0.16 line: a 1.0 would be a new configuration surface and a deliberate move, not a patch release to follow. Not automerged: a release is a build and a read of its NEWS.",
+      "description": "rTorrent's release pair in apps/rtorrent. The rTorrent release publishes both the rtorrent and the libtorrent tarball at one version, so RTORRENT_VERSION names both URLs, LIBTORRENT_VERSION names the second, and metadata.yaml's version is the same release; a bump is three values in one pull request, and hack/pins.sh --write writes RTORRENT_SHA256 and LIBTORRENT_SHA256 from the URLs they name. 0.16 is the line this image's configuration is written against, so a 1.0 would be a new surface to read -- and it merges like every other bump, once its build passes.",
       "managerFilePatterns": [
         "/^apps\\/rtorrent\\/Dockerfile$/",
         "/^apps\\/rtorrent\\/metadata\\.yaml$/"
@@ -238,7 +242,7 @@
     },
     {
       "customType": "regex",
-      "description": "c-ares, which libcurl is built against so the HTTP tracker path resolves asynchronously. The version is bumped here and the ADD --checksum refuses the new tarball until the maintainer replaces CARES_SHA256. Not automerged, for that reason.",
+      "description": "c-ares, which libcurl is built against so the HTTP tracker path resolves asynchronously. The version is bumped here and hack/pins.sh --write writes CARES_SHA256 from the tarball the new version serves; the pull request's build of libcurl against it is the proof.",
       "managerFilePatterns": [
         "/^apps\\/rtorrent\\/Dockerfile$/"
       ],
@@ -252,7 +256,7 @@
     },
     {
       "customType": "regex",
-      "description": "mimalloc, linked into rTorrent as an object. The tag and the tarball's sha256 are two ARGs because Renovate cannot compute the second: a bump changes the tag alone and the ADD --checksum refuses the new archive until MIMALLOC_SHA256 is replaced by hand. Not automerged, for that reason.",
+      "description": "mimalloc, linked into rTorrent as an object. The tag and the tarball's sha256 are two ARGs because Renovate reads a version and nothing else: a bump changes the tag alone and hack/pins.sh --write writes MIMALLOC_SHA256 from the archive the tag serves. The pull request's build checks the object's allocator symbols and its target flags before it merges.",
       "managerFilePatterns": [
         "/^apps\\/rtorrent\\/Dockerfile$/"
       ],
@@ -266,7 +270,7 @@
     },
     {
       "customType": "regex",
-      "description": "curl, whose source is pinned by version and the tarball's sha256 and built here with c-ares. curl's git tags are underscore-separated (curl-8_23_0), which no Renovate versioning parses against the dotted version the ARG holds, so the version is read from curlimages/curl, the official image built from the same release. The ADD --checksum refuses a new tarball until CURL_SHA256 is replaced by hand. Not automerged.",
+      "description": "curl, whose source is pinned by version and the tarball's sha256 and built here with c-ares. curl's git tags are underscore-separated (curl-8_23_0), which no Renovate versioning parses against the dotted version the ARG holds, so the version is read from curlimages/curl, the official image built from the same release. hack/pins.sh --write writes CURL_SHA256 from the tarball; a version whose release tarball is not there yet fails that download, which is the stop a person reads.",
       "managerFilePatterns": [
         "/^apps\\/rtorrent\\/Dockerfile$/"
       ],
@@ -279,7 +283,7 @@
     },
     {
       "customType": "regex",
-      "description": "mktorrent, the create plugin's external torrent builder, in apps/rutorrent. The tag is pinned by version and the tarball by sha256, so a bump changes the version alone and the ADD --checksum refuses the new archive until the maintainer replaces MKTORRENT_SHA256. Not automerged, for that reason.",
+      "description": "mktorrent, the create plugin's external torrent builder, in apps/rutorrent. The tag is pinned by version and the tarball by sha256, so a bump changes the version alone and hack/pins.sh --write writes MKTORRENT_SHA256 from the archive the new tag serves.",
       "managerFilePatterns": [
         "/^apps\\/rutorrent\\/Dockerfile$/"
       ],
@@ -293,7 +297,7 @@
     },
     {
       "customType": "regex",
-      "description": "mkbrr, the create plugin's default torrent builder in apps/rutorrent, built from the release's source. The tag and the source tarball's sha256 are two ARGs because Renovate cannot compute the second: a bump changes the tag alone and the ADD --checksum refuses the new archive until MKBRR_SHA256 is replaced by hand, the same shape as the mktorrent pin. Not automerged, for that reason.",
+      "description": "mkbrr, the create plugin's default torrent builder in apps/rutorrent, built from the release's source. The tag and the source tarball's sha256 are two ARGs because Renovate reads a version and nothing else: a bump changes the tag alone and hack/pins.sh --write writes MKBRR_SHA256, the same shape as the mktorrent pin.",
       "managerFilePatterns": [
         "/^apps\\/rutorrent\\/Dockerfile$/"
       ],
@@ -307,7 +311,7 @@
     },
     {
       "customType": "regex",
-      "description": "ruTorrent itself, from its release tags, in apps/rutorrent. metadata.yaml's version is the one place it lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION and tag the image with it, and the Dockerfile checksums the tarball beside it. It stays on the 5.x line. Not automerged: a release is a new tree and a build to read.",
+      "description": "ruTorrent itself, from its release tags, in apps/rutorrent. metadata.yaml's version is the one place it lives: the generic workflows read it, pass it to the Dockerfile as APP_VERSION and tag the image with it, and hack/pins.sh --write reads it back to write RUTORRENT_SHA256 for the tarball the new tag serves. Its build and test.sh on the pull request are the check a bump merges on, a major included.",
       "managerFilePatterns": [
         "/^apps\\/rutorrent\\/metadata\\.yaml$/"
       ],
@@ -347,7 +351,7 @@
     },
     {
       "customType": "regex",
-      "description": "The four third-party theme sets and the one third-party plugin, each pinned by version and archive sha256; a bump changes the version alone, the ADD --checksum refuses the new archive until the sha256 is replaced by hand, and the group puts the set in one pull request so its licences are read together.",
+      "description": "The four third-party theme sets and the one third-party plugin, each pinned by version and archive sha256: a bump changes the versions alone, hack/pins.sh --write writes the five sha256s from the archives the new tags serve, and the group puts the set in one pull request so its licences are read and one build proves all five.",
       "managerFilePatterns": [
         "/^apps\\/rutorrent\\/Dockerfile$/"
       ],
@@ -413,7 +417,7 @@
     },
     {
       "customType": "regex",
-      "description": "Renovate's own config validator, which pull-request.yml runs against this file. The version is pinned so a check that passed yesterday passes today; a bump is a new rule set to validate against, and its own pull request runs it. Automerged: the check either passes on the bump's pull request or the pull request shows why.",
+      "description": "Renovate's own config validator, which pull-request.yml runs against this file. The version is pinned so a check that passed yesterday passes today; a bump is a new rule set to validate against, and its own pull request runs it.",
       "managerFilePatterns": [
         "/^\\.github\\/workflows\\/pull-request\\.yml$/"
       ],
@@ -427,25 +431,11 @@
   ],
   "packageRules": [
     {
-      "description": "Alpine stays on the 3.24 release branch, so only the index digest moves: the runtime stage's package set (catatonit, tzdata, 7zip, bash) comes from that branch's index, and a new Alpine minor changes the libc and every package under the app. Moving it is a decision with a build and a smoke test behind it, not a tag to follow.",
-      "matchDepNames": [
-        "docker.io/library/alpine"
-      ],
-      "allowedVersions": "/^3\\.24$/"
-    },
-    {
       "description": "OpenSSL stays on the 3.5 LTS line: 4.x does not compile, because libtorrent 1.2's Boost asio reads ASN1_STRING fields that 4.0 made opaque, and 3.6 would be a new line to read on its own. The pin moves within 3.5 only, which is the point of pinning one LTS line for both libtorrent lines.",
       "matchDepNames": [
         "openssl/openssl"
       ],
       "allowedVersions": "/^3\\.5\\.\\d+$/"
-    },
-    {
-      "description": "A base image may merge itself once the branch's checks are green: apps-pull-request.yml builds and smoke-tests each simple app on the pull request, and qbittorrent-build.yml on main builds every qBittorrent leg and pushes only after its checks pass. So a broken Alpine digest leaves the registry as it was, which is why this one class of bump does not need a person.",
-      "matchDepNames": [
-        "docker.io/library/alpine"
-      ],
-      "automerge": true
     },
     {
       "description": "The 1.2 line stays on libtorrent 1.2.x. A bump never crosses into 2.x: the two lines have separate compiled-defaults patch pairs, and a 1.2 image built on 2.x would be a different product under the same lt1.2 tag. All of the line's names are in one pull request (groupName) so the Dockerfile default, the five matrix legs and the manifest job move together, and the 2.1 line's bump cannot ride along in that pull request.",
@@ -466,15 +456,14 @@
       "groupName": "libtorrent 2.1"
     },
     {
-      "description": "The pinned GitHub Actions and the runner images the matrices name move as one pull request: they are the machinery that builds and pushes the image rather than anything shipped in it, so there is nothing per-action to weigh, and one branch is one CI run to read. Not automerged, because a new action runs with the registry token and the keyless signing identity, and a new runner image runs the whole build.",
+      "description": "The pinned GitHub Actions and the runner images the matrices name move as one pull request: they are the machinery that builds and pushes the image rather than anything shipped in it, so there is nothing per-action to weigh, and one branch is one CI run to read.",
       "matchManagers": [
         "github-actions"
       ],
-      "groupName": "github actions",
-      "automerge": false
+      "groupName": "github actions"
     },
     {
-      "description": "cosign, the installer action and the release it installs, moves apart from the other actions: it is what signs every image and manifest, and the verify commands in README.md are written against its signatures, so a bump is checked by a signed push on main and a cosign verify of it, not by the pull request's lint. Not automerged.",
+      "description": "cosign, the installer action and the release it installs, moves apart from the other actions: it is what signs every image and manifest, and the verify commands in README.md are written against its signatures. A bump merges with everything else, and the signature it produces on main is what a cosign verify of the pushed digest then reads.",
       "matchManagers": [
         "github-actions"
       ],
@@ -482,22 +471,7 @@
         "sigstore/cosign-installer",
         "sigstore/cosign"
       ],
-      "groupName": "cosign",
-      "automerge": false
-    },
-    {
-      "description": "The Python base stays on the 3.12 line: the app and its wheels are tested there, and a minor bump is a new interpreter to read, not a digest to follow. Within 3.12 only the digest moves.",
-      "matchDepNames": [
-        "docker.io/library/python"
-      ],
-      "allowedVersions": "/^3\\.12/"
-    },
-    {
-      "description": "The simple apps' Python base may merge itself once the pull request's checks are green: apps-pull-request.yml builds the app on both architectures and runs its test.sh there, so a bad interpreter fails before anything reaches main. The qBittorrent base images above are the other class, proven by qbittorrent-build.yml on main.",
-      "matchDepNames": [
-        "docker.io/library/python"
-      ],
-      "automerge": true
+      "groupName": "cosign"
     },
     {
       "description": "mimalloc is one pin across qBittorrent's 10g builds and the deluge image: one version, one pull request, so its configure output and both sha256 halves are read together.",
@@ -507,25 +481,11 @@
       "groupName": "mimalloc"
     },
     {
-      "description": "The rTorrent release pair stays on the 0.16 series: 0.16 carries the bundled UDNS resolver and the XML-RPC tinyxml2 backend this image is configured for, and a new major is a configuration surface to read, not a version to follow. Within 0.16 only a patch release moves.",
-      "matchDepNames": [
-        "rakshasa/rtorrent"
-      ],
-      "allowedVersions": "/^0\\.16\\.\\d+$/"
-    },
-    {
-      "description": "mimalloc is one pin across the images that link it (qBittorrent's 10g profiles and rTorrent), so one pull request moves both, and each image's build and liveness check is the proof. It is not automerged: a new allocator is a build to read on both architectures.",
+      "description": "mimalloc is one pin across the images that link it (qBittorrent's 10g profiles and rTorrent), so one pull request moves both and writes both sha256s, and each image's build and liveness check is the proof.",
       "matchDepNames": [
         "microsoft/mimalloc"
       ],
       "groupName": "mimalloc"
-    },
-    {
-      "description": "ruTorrent stays on the 5.x line in the same way: a major release is a new UI and a new tree to read, and this image's config.local.php names its settings.",
-      "matchDepNames": [
-        "Novik/ruTorrent"
-      ],
-      "allowedVersions": "/^5\\.\\d+\\.\\d+$/"
     },
     {
       "description": "One pull request for rtorrent and ruTorrent: the pins are released together or only make sense together, and the image's own build and test.sh on the pull request are the compatibility gate.",
@@ -547,26 +507,12 @@
       "groupName": "rtorrent themes and plugins"
     },
     {
-      "description": "unrar comes from linuxserver's image, which builds whatever RARLAB last published, betas included: its 7.3.2-ls19 carries UNRAR 7.30 beta 2. The pin is tag and digest, the tag is read as <major>.<minor>.<patch>-ls<build>, and a bump waits for the maintainer, who checks the version the binary prints (`docker run --rm --entrypoint /usr/bin/unrar-alpine <image>`) before merging. Every image carries the same pin, so one pull request moves them all.",
+      "description": "unrar comes from linuxserver's image, which builds whatever RARLAB last published, betas included: its 7.3.2-ls19 carries UNRAR 7.30 beta 2. The pin is tag and digest, the tag is read as <major>.<minor>.<patch>-ls<build>, and the bump merges like every other one -- behind pull-request.yml's unrar gate, which fails while RARLAB lists that minor as a beta and passes once its stable release is out, so a red gate here is a wait rather than a break. Every image carries the same pin, so one pull request moves them all.",
       "matchDepNames": [
         "ghcr.io/linuxserver/unrar"
       ],
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-ls(?<build>\\d+)$",
-      "groupName": "unrar",
-      "automerge": false
-    },
-    {
-      "description": "The config validator pin: automerged once its own pull request's checks pass.",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchDepNames": [
-        "renovate"
-      ],
-      "matchDatasources": [
-        "npm"
-      ],
-      "automerge": true
+      "groupName": "unrar"
     }
   ]
 }

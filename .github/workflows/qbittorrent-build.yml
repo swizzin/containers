@@ -6,9 +6,11 @@ on:
   # container builder on a machine we own, so anything that can start this
   # workflow can run arbitrary code there. Only a push to main, or a manual
   # dispatch by someone with write access, may reach it. Do not add
-  # pull_request or pull_request_target to this file: pull requests are
-  # checked by .github/workflows/pull-request.yml, which is hosted-runner only
-  # and builds nothing, because a fork must never reach the self-hosted runner.
+  # pull_request or pull_request_target to this file: a pull request is built by
+  # .github/workflows/qbittorrent-pull-request.yml, which runs on GitHub-hosted
+  # runners alone, calls the reusable qbittorrent-image.yml for one baseline
+  # amd64 leg per libtorrent line, and never selects the self-hosted runner,
+  # because a fork must never reach it.
   #
   # The boundary covers two files: the legs themselves run in the reusable
   # .github/workflows/qbittorrent-image.yml, which has no triggers of its own
@@ -29,9 +31,9 @@ on:
       - '.github/workflows/qbittorrent-image.yml'
   workflow_dispatch:
 
+# Read-only by default; the three jobs grant what each one pushes and signs.
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: build-${{ github.ref }}

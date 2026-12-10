@@ -1,0 +1,173 @@
+name: renovate pins
+
+# A Renovate pull request bumps a version ARG and nothing beside it: the sha256
+# the ADD --checksum line compares is left stale, and a libtorrent bump also
+# needs its patch pair regenerated from the new tag. Both are mechanical, so
+# this workflow writes them on the pull request's own branch, where the build
+# that follows is the proof.
+#
+# The push carries a GitHub App's token rather than GITHUB_TOKEN, because a push
+# made with GITHUB_TOKEN starts no workflow: the rewrite would land with its
+# build unrun.
+#
+# It runs on pull_request, never pull_request_target, and only for a `renovate/`
+# branch of this repository: a fork's pull request has no branch to push to, and
+# its own workflow file must never run with write access here.
+#
+# A run that finds nothing to rewrite exits 0 and commits nothing, so the
+# synchronize event this workflow's push raises is the last one.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate-pins-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  pins:
+    name: rewrite the pins
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    if: >-
+      startsWith(github.head_ref, 'renovate/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      # First, because everything after it needs the token: an unset variable or
+      # secret would otherwise show up as a refused push after the downloads.
+      # `if:` cannot read secrets, so the check is a step.
+      - name: Require the app credentials
+        env:
+          APP_ID: ${{ vars.RENOVATE_PINS_APP_ID }}
+          PRIVATE_KEY: ${{ secrets.RENOVATE_PINS_PRIVATE_KEY }}
+        run: |
+          if [[ -z ${APP_ID} || -z ${PRIVATE_KEY} ]]; then
+            printf 'renovate-pins: vars.RENOVATE_PINS_APP_ID and secrets.RENOVATE_PINS_PRIVATE_KEY must both be set\n' >&2
+            exit 1
+          fi
+
+      # The branch, not the pull request's merge commit: the rewrite is pushed
+      # back to it. Full history, so the diff below has a merge base to read.
+      - name: Checkout the head branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Two lists, as files rather than step outputs: a path from a pull request
+      # is not interpolated into a shell, and the second step reads what the
+      # first wrote.
+      #
+      # The Dockerfile of every app this pull request touches, whichever of the
+      # two files moved: an app's version lives in metadata.yaml (the workflows
+      # pass it as APP_VERSION) or in the Dockerfile's own ARG, and its sha256
+      # lives in the Dockerfile either way.
+      - name: Read what the pull request changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin "${BASE_REF}"
+          # The merge base, not origin/<base>: a diff against its tip would rewrite pins for changes this branch never made.
+          base=$(git merge-base "origin/${BASE_REF}" HEAD)
+          git diff --name-only "${base}" HEAD > "${RUNNER_TEMP}/changed"
+          dockerfiles=()
+          while read -r path; do
+            case ${path} in
+              apps/*/Dockerfile | apps/*/metadata.yaml)
+                dockerfiles+=("${path%/*}/Dockerfile")
+                ;;
+            esac
+          done < "${RUNNER_TEMP}/changed"
+          : > "${RUNNER_TEMP}/dockerfiles"
+          if (( ${#dockerfiles[@]} )); then
+            printf '%s\n' "${dockerfiles[@]}" | sort -u | while read -r path; do
+              [[ -f ${path} ]] && printf '%s\n' "${path}"
+            done > "${RUNNER_TEMP}/dockerfiles"
+          fi
+          printf 'changed:\n'
+          sed 's/^/  /' "${RUNNER_TEMP}/changed"
+          printf 'pins in:\n'
+          sed 's/^/  /' "${RUNNER_TEMP}/dockerfiles"
+
+      - name: Rewrite the sha256 pins
+        run: |
+          set -euo pipefail
+          mapfile -t dockerfiles < "${RUNNER_TEMP}/dockerfiles"
+          if (( ${#dockerfiles[@]} == 0 )); then
+            printf 'no app Dockerfile changed\n'
+            exit 0
+          fi
+          hack/pins.sh --write "${dockerfiles[@]}"
+
+      # lt-patches.sh proves each patch with patch(1), which the runner image
+      # does not always carry.
+      - name: Host tools
+        run: |
+          set -euo pipefail
+          if ! command -v patch >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends patch
+          fi
+
+      # A libtorrent release with no patch pair is a build the Dockerfile refuses
+      # to start, so the pair is regenerated here when the bump moves the
+      # default. lt-patches.sh stops on a changed upstream line: that failure is
+      # the point, and the pull request waits for a person to read it.
+      - name: Regenerate the libtorrent patch pair
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          base=$(git merge-base "origin/${BASE_REF}" HEAD)
+          moved=$(git diff -U0 "${base}" HEAD -- apps/qbittorrent/Dockerfile \
+            | sed -n 's/^+ARG LT_VERSION=\([0-9][0-9.]*\).*$/\1/p')
+          if [[ -z ${moved} ]]; then
+            printf 'the libtorrent line is unchanged\n'
+            exit 0
+          fi
+          for version in ${moved}; do
+            if [[ -d apps/qbittorrent/patches/libtorrent/${version} ]]; then
+              printf 'libtorrent %s already has its patch pair\n' "${version}"
+              continue
+            fi
+            printf 'regenerating the patch pair for libtorrent %s\n' "${version}"
+            apps/qbittorrent/hack/lt-patches.sh "${version}"
+          done
+
+      - name: Create an installation token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.RENOVATE_PINS_APP_ID }}
+          private-key: ${{ secrets.RENOVATE_PINS_PRIVATE_KEY }}
+          permission-contents: write
+
+      # The commit's identity is the Renovate Pins App's -- the name and address
+      # Renovate's gitIgnoredAuthors lists, because a bot commit it does not
+      # recognise is a branch it stops rebasing.
+      - name: Commit and push
+        env:
+          TOKEN: ${{ steps.app.outputs.token }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          if [[ -z $(git status --porcelain) ]]; then
+            printf 'every pin is current\n'
+            exit 0
+          fi
+          git status --short
+          git config user.name "renovate-pins[bot]"
+          git config user.email "367165185+renovate-pins[bot]@users.noreply.github.com"
+          git add -A
+          git commit \
+            -m "pins: the sha256 and patch pair this branch's versions need" \
+            -m "Written by renovate-pins.yml with hack/pins.sh --write over the app Dockerfiles this pull request changes, and apps/qbittorrent/hack/lt-patches.sh when the libtorrent line moved."
+          git remote set-url origin \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push origin "HEAD:${HEAD_REF}"
