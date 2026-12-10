@@ -153,7 +153,7 @@
     },
     {
       "customType": "regex",
-      "description": "Boost, whose Boost.Python the deluge image links: the tarball's name is its version with dots as underscores and the checksum is a person's half of the bump. A bump changes BOOST_VERSION, BOOST_TARBALL and BOOST_SHA256 together; Renovate writes the first, so the ADD then fetches the old tarball name from the new release path and refuses it. Not automerged, for the same reason as mimalloc.",
+      "description": "Boost, whose Boost.Python the deluge image links: the tarball is the b2-nodocs asset of the GitHub release, named by the version Renovate writes, and the checksum is a person's half of the bump. Not automerged, for the same reason as mimalloc.",
       "managerFilePatterns": [
         "/^apps\\/deluge\\/Dockerfile$/"
       ],
