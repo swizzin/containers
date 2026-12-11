@@ -5,7 +5,7 @@
 # with /usr/local/bin/rutorrent-tree at pod start; the daemon half of the pod is
 # the separate apps/rtorrent image.
 
-ARG ALPINE_IMAGE=docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+ARG ALPINE_IMAGE=docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 # mkbrr is Go, and its go.mod asks for a newer Go than Alpine's package.
 ARG GOLANG_IMAGE=docker.io/library/golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
 # The one unrar every image here carries: qBittorrent copies the same digest.
