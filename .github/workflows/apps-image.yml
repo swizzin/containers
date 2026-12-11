@@ -174,4 +174,7 @@ jobs:
           digest=$(docker buildx imagetools inspect "${IMAGE}:${immutable}" \
             --format '{{.Manifest.Digest}}')
           printf 'signing %s: %s\n' "${immutable}" "${digest}"
-          cosign sign --yes "${IMAGE}@${digest}"
+          # cosign 3's default is a Sigstore bundle as an OCI referrer; the
+          # legacy flags keep the <digest>.sig tag README's verify reads.
+          cosign sign --yes --new-bundle-format=false --use-signing-config=false \
+            "${IMAGE}@${digest}"
