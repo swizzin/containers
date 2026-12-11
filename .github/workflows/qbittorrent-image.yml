@@ -216,12 +216,12 @@ jobs:
 
       - name: Install cosign
         if: github.ref == 'refs/heads/main'
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           # Pinned to the 2.x line: its signature lands in the registry as
           # <digest>.sig, which is what `cosign verify` reads (README, "Verifying
           # a published image").
-          cosign-release: 'v2.6.6'
+          cosign-release: 'v3.1.6'
 
       - name: Sign the pushed digests
         if: github.ref == 'refs/heads/main'
