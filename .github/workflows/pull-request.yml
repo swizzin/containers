@@ -99,13 +99,10 @@ jobs:
           hadolint --version
           hadolint apps/*/Dockerfile
 
-  # unrar is the one pin whose upstream tag says nothing about its contents:
-  # linuxserver builds whatever RARLAB last published and marks even a beta
-  # release stable, so an image here would carry a beta unpacker with a green
-  # build. This reads RARLAB's own page instead. A minor the page lists as a
-  # beta fails; the stable release's next -ls tag re-runs this and passes, so a
-  # red gate is a wait rather than a broken pin. It fails closed: a page that
-  # cannot be fetched, or that no longer names a beta, is a refusal too.
+  # unrar is the one pin whose upstream tag says nothing about its contents, so
+  # hack/unrar-gate.sh reads RARLAB's own page: a minor it lists as a beta fails
+  # here, and the stable release's next -ls tag passes. The build workflows run
+  # the same script and build nothing while it refuses.
   unrar:
     name: unrar is a RARLAB release
     runs-on: ubuntu-24.04
@@ -119,50 +116,9 @@ jobs:
           persist-credentials: false
 
       - name: Gate the pinned unrar on RARLAB's release list
-        run: |
-          set -euo pipefail
-          # github.sha is the merge commit, so its first parent is main at the
-          # merge: this pull request's own change to the pin, not main's.
-          tags=$(git diff -U0 "${{ github.sha }}^1" "${{ github.sha }}" \
-            -- 'apps/*/Dockerfile' \
-            | sed -n 's/^+ARG UNRAR_IMAGE=[^:]*:\([^@[:space:]]*\).*$/\1/p' | sort -u)
-          if [[ -z ${tags} ]]; then
-            printf 'the unrar pin is unchanged\n'
-            exit 0
-          fi
-
-          page="${RUNNER_TEMP}/rarlab-download.htm"
-          # RARLAB serves the page to a browser, not to a bare curl.
-          if ! curl -fsSL --retry 3 --retry-delay 2 --retry-connrefused \
-            -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36' \
-            -o "${page}" https://www.rarlab.com/download.htm; then
-            printf 'unrar gate: https://www.rarlab.com/download.htm could not be fetched\n' >&2
-            exit 1
-          fi
-          if ! grep -qE 'RAR for Linux x64 [0-9]+\.[0-9]+ beta' "${page}"; then
-            printf 'unrar gate: the RARLAB page no longer lists a RAR for Linux x64 beta\n' >&2
-            exit 1
-          fi
-
-          # RARLAB's source version maps onto its RAR release: unrarsrc 7.M.p is
-          # RAR 7.M0, so 7.3.2 is "RAR 7.30".
-          for tag in ${tags}; do
-            version="${tag%%-ls*}"
-            major="${version%%.*}"
-            minor="${version#*.}"
-            minor="${minor%%.*}"
-            if [[ ! ${major} =~ ^[0-9]+$ || ! ${minor} =~ ^[0-9]$ ]]; then
-              printf 'unrar gate: %s does not map to a RAR 7.M0 release\n' "${tag}" >&2
-              exit 1
-            fi
-            beta="RAR for Linux x64 ${major}.${minor}0 beta"
-            if grep -qF "${beta}" "${page}"; then
-              printf 'unrar gate: %s is %s, which RARLAB still lists as a beta\n' \
-                "${tag}" "${beta}" >&2
-              exit 1
-            fi
-            printf 'ok   %s is not a beta RARLAB lists\n' "${tag}"
-          done
+        # github.sha is the merge commit, so its first parent is main at the
+        # merge: this pull request's own change to the pin, not main's.
+        run: hack/unrar-gate.sh "${{ github.sha }}^1" "${{ github.sha }}"
 
   # Renovate reads .github/renovate.json on its own schedule and, when the file
   # is invalid, stops opening pull requests for the whole repository. Validate

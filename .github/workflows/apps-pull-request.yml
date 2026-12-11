@@ -44,6 +44,13 @@ jobs:
         id: matrix
         run: |
           set -euo pipefail
+          # A pin the unrar gate refuses cannot merge, so its build proves
+          # nothing: pull-request.yml's gate keeps the pull request red.
+          if ! hack/unrar-gate.sh "${{ github.sha }}^1" "${{ github.sha }}"; then
+            printf '::notice::the unrar gate refuses this pin: no build until it passes\n'
+            printf 'legs=[]\n' >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
           out=$(hack/app-matrix.sh \
             "${{ github.sha }}^1" "${{ github.sha }}")
           printf 'legs=%s\n' "$(jq -c '.legs' <<<"${out}")" >> "${GITHUB_OUTPUT}"
