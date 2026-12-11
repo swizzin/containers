@@ -53,7 +53,7 @@
         "/^apps\\/qbittorrent\\/Dockerfile$/"
       ],
       "matchStrings": [
-        "ARG MIMALLOC_TAG=(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+        "ARG MIMALLOC_TAG=v(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
       ],
       "depNameTemplate": "microsoft/mimalloc",
       "datasourceTemplate": "github-tags",
@@ -127,7 +127,7 @@
         "/^apps\\/calibre-web\\/Dockerfile$/"
       ],
       "matchStrings": [
-        "ARG CALIBRE_TAG=(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+        "ARG CALIBRE_TAG=v(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
       ],
       "depNameTemplate": "kovidgoyal/calibre",
       "datasourceTemplate": "github-tags",
@@ -184,7 +184,7 @@
         "/^apps\\/deluge\\/Dockerfile$/"
       ],
       "matchStrings": [
-        "ARG MIMALLOC_TAG=(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+        "ARG MIMALLOC_TAG=v(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
       ],
       "depNameTemplate": "microsoft/mimalloc",
       "datasourceTemplate": "github-tags",
@@ -269,7 +269,7 @@
         "/^apps\\/rtorrent\\/Dockerfile$/"
       ],
       "matchStrings": [
-        "ARG MIMALLOC_TAG=(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+        "ARG MIMALLOC_TAG=v(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
       ],
       "depNameTemplate": "microsoft/mimalloc",
       "datasourceTemplate": "github-tags",
@@ -482,14 +482,7 @@
       "groupName": "cosign"
     },
     {
-      "description": "mimalloc is one pin across qBittorrent's 10g builds and the deluge image: one version, one pull request, so its configure output and both sha256 halves are read together.",
-      "matchDepNames": [
-        "microsoft/mimalloc"
-      ],
-      "groupName": "mimalloc"
-    },
-    {
-      "description": "mimalloc is one pin across the images that link it (qBittorrent's 10g profiles and rTorrent), so one pull request moves both and writes both sha256s, and each image's build and liveness check is the proof.",
+      "description": "mimalloc is one pin across every image that links it (qBittorrent's 10g profiles, deluge and rTorrent): one version, one pull request, so each image's configure output and sha256 are read together, and each image's build and liveness check is the proof.",
       "matchDepNames": [
         "microsoft/mimalloc"
       ],
