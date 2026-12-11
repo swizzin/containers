@@ -279,5 +279,5 @@ jobs:
             digest=$(docker buildx imagetools inspect "${IMAGE}:${tag}" \
               --format '{{.Manifest.Digest}}')
             printf 'signing %s: %s\n' "${tag}" "${digest}"
-            cosign sign --yes "${IMAGE}@${digest}"
+            cosign sign --yes --new-bundle-format=false --use-signing-config=false "${IMAGE}@${digest}"
           done

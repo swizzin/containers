@@ -214,13 +214,21 @@ jobs:
             docker push "${IMAGE}:${tag}"
           done
 
+      # cosign-installer v4 runs envsubst, which the self-hosted runner's stock
+      # actions-runner image does not carry; a hosted runner already has it.
+      - name: envsubst for cosign-installer
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -eu
+          if ! command -v envsubst >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends gettext-base
+          fi
+
       - name: Install cosign
         if: github.ref == 'refs/heads/main'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          # Pinned to the 2.x line: its signature lands in the registry as
-          # <digest>.sig, which is what `cosign verify` reads (README, "Verifying
-          # a published image").
           cosign-release: 'v3.1.6'
 
       - name: Sign the pushed digests
@@ -235,4 +243,8 @@ jobs:
           digest=$(docker buildx imagetools inspect "${IMAGE}:${IMMUTABLE_TAG}" \
             --format '{{.Manifest.Digest}}')
           printf 'signing %s: %s\n' "${IMMUTABLE_TAG}" "${digest}"
-          cosign sign --yes "${IMAGE}@${digest}"
+          # cosign 3 writes a Sigstore bundle as an OCI referrer by default;
+          # the legacy flags keep the <digest>.sig tag that cosign 2, podman
+          # and skopeo find, and that README's "Verifying a published image" reads.
+          cosign sign --yes --new-bundle-format=false --use-signing-config=false \
+            "${IMAGE}@${digest}"
