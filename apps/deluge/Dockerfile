@@ -24,7 +24,7 @@ ARG LIBTORRENT_SHA256=de05681acc564651211b4351af7d633a7a225587f0604611d657729dec
 # It is built statically with -fPIC; Debian's and Alpine's packaged Boost are
 # too old for Python 3.12. The tarball is the b2-nodocs asset of boostorg/boost's
 # release, named by the version as Renovate writes it.
-ARG BOOST_VERSION=1.92.0
+ARG BOOST_VERSION=1.93.0
 ARG BOOST_SHA256=e2a814b3a158ab482c7a3d330f8bf5a7a8423d258a4e2fb396996e00fcee2111
 
 # mimalloc, preloaded into the Python process (README "Why mimalloc"). The same
