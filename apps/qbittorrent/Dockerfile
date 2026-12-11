@@ -64,7 +64,7 @@ ARG ICONV_SHA256=3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e
 
 # The mimalloc pin: a bump re-reads its CMake defaults, because a Release build
 # is not the plain allocator (see the stage below).
-ARG MIMALLOC_TAG=v3.7.1
+ARG MIMALLOC_TAG=v3.7.2
 ARG MIMALLOC_SHA256=8bc9f820eaf3dad3509d7930d80c40512bc51e04989641f892ee64c46b7ab0d8
 
 SHELL ["/bin/sh", "-c"]

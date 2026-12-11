@@ -23,7 +23,7 @@ ARG CURL_SHA256=879678355aba249bff88332d297dae28c606dbd435720faa52d166c2abf15ef4
 
 # mimalloc as an object, linked first so every allocation in rTorrent (and in
 # libtorrent.so) goes through it. The pin is qBittorrent's.
-ARG MIMALLOC_TAG=v3.7.1
+ARG MIMALLOC_TAG=v3.7.2
 ARG MIMALLOC_SHA256=8bc9f820eaf3dad3509d7930d80c40512bc51e04989641f892ee64c46b7ab0d8
 
 # Extra flags for rTorrent's own link, after the mimalloc object.
