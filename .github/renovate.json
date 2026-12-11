@@ -1,11 +1,19 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Every pin this repository carries, and what moves without a person. This is a rolling repository: a bump merges itself once the branch's checks are green, majors included, and the build is the gate -- a bump whose build fails stays red and open, and no rule here holds a version back by hand. .github/workflows/renovate-pins.yml does the mechanical half of a bump on the pull request itself: it runs hack/pins.sh --write over the app Dockerfiles the branch changes, which writes the sha256 of every ADD --checksum URL, the ones a variant's metadata.yaml build_args name included, and it regenerates apps/qbittorrent/patches/libtorrent/<version>/ with apps/qbittorrent/hack/lt-patches.sh when qBittorrent's libtorrent line moves. Its push carries the Renovate Pins App's token, so the build that proves the pin runs on the branch, and that App's address is in gitIgnoredAuthors so Renovate keeps rebasing a branch the bot committed to. What is checked: qbittorrent-pull-request.yml builds one baseline amd64 leg per libtorrent line on the pull request, apps-pull-request.yml builds and smoke-tests each simple app, pull-request.yml runs the linters plus the unrar gate (whose failure means linuxserver shipped a RARLAB beta -- an expected wait, not a break), and .github/workflows/ci-failing.yml turns a failure on main or on a renovate/ branch into one CI failing issue, commented on until main is green again. Two fences stay, and they mark an image's identity rather than holding a version back: each libtorrent line inside its own major.minor, and OpenSSL on 3.5, the LTS line both libtorrent lines are built against. The base images the Dockerfiles pull are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for.",
+  "description": "Every pin this repository carries, and what moves without a person. This is a rolling repository: a bump merges itself once the branch's checks are green, majors included, and the build is the gate -- a bump whose build fails stays red and open, and no rule here holds a version back by hand. .github/workflows/renovate-pins.yml does the mechanical half of a bump on the pull request itself: it runs hack/pins.sh --write over the app Dockerfiles the branch changes, which writes the sha256 of every ADD --checksum URL, the ones a variant's metadata.yaml build_args name included, and it regenerates apps/qbittorrent/patches/libtorrent/<version>/ with apps/qbittorrent/hack/lt-patches.sh when qBittorrent's libtorrent line moves. Its push carries the Renovate Pins App's token, so the build that proves the pin runs on the branch, and that App's address is in gitIgnoredAuthors so Renovate keeps rebasing a branch the bot committed to. What is checked: qbittorrent-pull-request.yml builds one baseline amd64 leg per libtorrent line on the pull request, apps-pull-request.yml builds and smoke-tests each simple app, pull-request.yml runs the linters plus the unrar gate (whose failure means linuxserver shipped a RARLAB beta -- an expected wait, not a break), and .github/workflows/ci-failing.yml turns a failure on main or on a renovate/ branch into one CI failing issue, commented on until main is green again. Two fences stay, and they mark an image's identity rather than holding a version back: each libtorrent line inside its own major.minor, and OpenSSL on 3.5, the LTS line both libtorrent lines are built against. The base images the Dockerfiles pull are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for. A pull request is rebased only on a conflict: a rolling repository's main moves with every merge, and rebasing each open bump on it re-ran every build for a diff the bump does not change. main's own push build proves what merged together.",
   "extends": [
     "config:recommended"
   ],
   "automerge": true,
   "platformAutomerge": false,
+  "rebaseWhen": "conflicted",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "description": "A fix for a known vulnerability (OSV's database: the PyPI and npm pins) is opened at once, alone, labelled security: Renovate's own defaults for these take it out of the weekly schedule and the groups below.",
+    "labels": [
+      "security"
+    ]
+  },
   "gitIgnoredAuthors": [
     "367165185+renovate-pins[bot]@users.noreply.github.com"
   ],
@@ -513,6 +521,39 @@
       ],
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-ls(?<build>\\d+)$",
       "groupName": "unrar"
+    },
+    {
+      "description": "What no image's identity rests on arrives weekly, on Mondays (UTC): the GitHub Actions and cosign groups, the base images' digest bumps (one group, so each image whose base moved builds once), and the Renovate version pull-request.yml validates with. App versions, libtorrent, OpenSSL, mimalloc and every other build input still move as they land, and a vulnerability fix is never held (vulnerabilityAlerts).",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "schedule": [
+        "* * * * 1"
+      ]
+    },
+    {
+      "description": "unrar keeps its own pull request: the gate may refuse it, and a refusal must not hold every other base image's digest.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "matchDepNames": [
+        "!ghcr.io/linuxserver/unrar"
+      ],
+      "groupName": "base image digests",
+      "schedule": [
+        "* * * * 1"
+      ]
+    },
+    {
+      "matchDepNames": [
+        "renovate"
+      ],
+      "schedule": [
+        "* * * * 1"
+      ]
     }
   ]
 }
