@@ -184,7 +184,7 @@ jobs:
 
       - name: renovate-config-validator
         env:
-          RENOVATE_VERSION: 45.25.3
+          RENOVATE_VERSION: 45.28.5
         run: |
           npx --yes --package "renovate@${RENOVATE_VERSION}" \
             renovate-config-validator --strict
