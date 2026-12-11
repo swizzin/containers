@@ -7,7 +7,7 @@
 
 ARG ALPINE_IMAGE=docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 # mkbrr is Go, and its go.mod asks for a newer Go than Alpine's package.
-ARG GOLANG_IMAGE=docker.io/library/golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+ARG GOLANG_IMAGE=docker.io/library/golang:1.27-alpine@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c8004d9679589c7ed4d
 # The one unrar every image here carries: qBittorrent copies the same digest.
 ARG UNRAR_IMAGE=ghcr.io/linuxserver/unrar:7.2.7-ls18@sha256:48c0ce2609bb3c35764956bbd9395e95b177421e3c74b3628c3676029f24f2e0
 
