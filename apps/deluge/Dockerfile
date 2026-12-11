@@ -3,7 +3,7 @@
 # Deluge 2.2.0 headless, one image per libtorrent line; README.md has the
 # runtime contract, the design notes and the pins.
 
-ARG PYTHON_IMAGE=docker.io/library/python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+ARG PYTHON_IMAGE=docker.io/library/python:3.12-alpine@sha256:f78d4aeebc7903c6a445e7480e2d765dc0f67e6d235564e66f1f556172e60612
 
 # RARLAB's UnRAR for Deluge's Extractor plugin, which runs `unrar` from PATH.
 # Every image here uses the same digest; the Renovate rule bumps them together.
