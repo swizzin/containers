@@ -32,10 +32,10 @@ permissions:
   actions: read
   issues: write
 
-# One issue: two failing runs at once must not race to open it twice.
-concurrency:
-  group: ci-failing
-  cancel-in-progress: false
+# No shared concurrency group: GitHub keeps one pending run per group and
+# cancels the rest, so under a burst of finished runs a failure's report was
+# dropped for a later success's. Every run reports; two failures that race to
+# open the issue are folded into the older one below.
 
 jobs:
   report:
@@ -46,10 +46,11 @@ jobs:
     # branch is not this repository's to report on.
     if: >-
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.workflow_run.conclusion == 'failure' ||
-       github.event.workflow_run.conclusion == 'success') &&
-      (github.event.workflow_run.head_branch == 'main' ||
-       startsWith(github.event.workflow_run.head_branch, 'renovate/'))
+      (github.event.workflow_run.conclusion == 'failure' &&
+       (github.event.workflow_run.head_branch == 'main' ||
+        startsWith(github.event.workflow_run.head_branch, 'renovate/')) ||
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
     steps:
       - name: Open, comment on, or update the issue
         env:
@@ -68,8 +69,8 @@ jobs:
             --jq '[.[] | select(.title == "CI failing")][0].number // empty')
 
           if [[ ${CONCLUSION} == success ]]; then
-            # Only main's own run means the repository is building again; a
-            # branch going green says nothing about main.
+            # Only main's own run means the repository is building again (the
+            # job's if: keeps a branch's success from starting at all).
             if [[ ${BRANCH} != main || -z ${number} ]]; then
               printf '%s succeeded on %s; nothing to report\n' "${WORKFLOW}" "${BRANCH}"
               exit 0
@@ -94,5 +95,18 @@ jobs:
           gh label create ci-failing -R "${REPO}" --color B60205 \
             --description "A build or check failed on main or a Renovate branch" \
             >/dev/null 2>&1 || true
-          gh issue create -R "${REPO}" --title "CI failing" --label ci-failing \
-            --body "${body}"
+          url=$(gh issue create -R "${REPO}" --title "CI failing" --label ci-failing \
+            --body "${body}")
+          mine=${url##*/}
+
+          # Two failures that finished together can both have found no issue.
+          # The oldest open one is the issue: the run that opened a newer one
+          # reports there and closes its own.
+          oldest=$(gh issue list -R "${REPO}" --state open --label ci-failing \
+            --json number,title \
+            --jq '[.[] | select(.title == "CI failing") | .number] | min // empty')
+          if [[ -n ${oldest} && ${oldest} != "${mine}" ]]; then
+            gh issue comment "${oldest}" -R "${REPO}" --body "${body}"
+            gh issue close "${mine}" -R "${REPO}" --reason "not planned" \
+              --comment "Opened by a run racing #${oldest}; reported there."
+          fi
