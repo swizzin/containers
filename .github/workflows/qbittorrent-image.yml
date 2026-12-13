@@ -64,10 +64,6 @@ on:
         description: docker platform (linux/amd64 or linux/arm64)
         required: true
         type: string
-      multi:
-        description: whether this leg feeds a multi-arch manifest
-        required: true
-        type: boolean
       runs_on:
         description: runner labels, as a JSON array from toJSON(matrix.runs_on)
         required: true
@@ -135,26 +131,17 @@ jobs:
       #
       # A tag with no arch suffix is a multi-arch manifest, which the manifest
       # job assembles (rolling, versioned, minor and `latest` alike, from the
-      # same inputs); a multi-arch leg pushes only its versioned tag per arch,
-      # as <qbt>-<VARIANT>-<arch>, so the manifest job has something to
-      # assemble. A per-arch image never carries the minor name: that name
-      # stands for the manifest over both architectures, so the manifest job
-      # points it at both. A leg with `multi: false` is a single image, and it
-      # pushes its rolling, versioned and minor tags itself. The immutable tag
+      # same inputs); every leg pushes only its versioned tag per arch, as
+      # <qbt>-<VARIANT>-<arch>, so the manifest job has something to assemble.
+      # A per-arch image never carries the minor name: that name stands for
+      # the manifest over both architectures. The immutable tag
       # carries the libtorrent line as well as the suffix, because both lines
       # build a default and a `10g` image and would otherwise collide on every
       # commit.
       - name: Compute the push tags
         run: |
           IMMUTABLE_TAG="sha-${GITHUB_SHA::12}-${VARIANT}-${ARCH}"
-          if [ "${{ inputs.multi }}" = "true" ]; then
-            PUSH_TAGS="${IMAGE_TAG}-${ARCH}"
-          else
-            PUSH_TAGS="${IMAGE_TAG} ${MINOR_TAG} ${VARIANT}"
-            if [ "${LATEST}" = "true" ]; then
-              PUSH_TAGS="${PUSH_TAGS} latest"
-            fi
-          fi
+          PUSH_TAGS="${IMAGE_TAG}-${ARCH}"
           {
             echo "PUSH_TAGS=${PUSH_TAGS}"
             echo "IMMUTABLE_TAG=${IMMUTABLE_TAG}"

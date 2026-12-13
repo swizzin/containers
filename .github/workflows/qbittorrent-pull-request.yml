@@ -86,8 +86,8 @@ jobs:
           # One baseline amd64 leg per libtorrent line, named as
           # qbittorrent-build.yml's matrix names them, so a leg's log and its
           # main counterpart read as the same thing.
-          - { name: lt1.2.20-amd64, lt: 1.2.20, profile: base, arch: amd64, march: x86-64-v2, platform: linux/amd64, multi: true, runs_on: [ubuntu-24.04] }
-          - { name: lt2.1.3-amd64,  lt: 2.1.3,  profile: base, arch: amd64, march: x86-64-v2, platform: linux/amd64, multi: true, runs_on: [ubuntu-24.04] }
+          - { name: lt1.2.20-amd64, lt: 1.2.20, profile: base, arch: amd64, march: x86-64-v2, platform: linux/amd64, runs_on: [ubuntu-24.04] }
+          - { name: lt2.1.3-amd64,  lt: 2.1.3,  profile: base, arch: amd64, march: x86-64-v2, platform: linux/amd64, runs_on: [ubuntu-24.04] }
     with:
       name: ${{ matrix.name }}
       lt: ${{ matrix.lt }}
@@ -95,7 +95,6 @@ jobs:
       arch: ${{ matrix.arch }}
       march: ${{ matrix.march }}
       platform: ${{ matrix.platform }}
-      multi: ${{ matrix.multi }}
       # A workflow input is a scalar, so the runner labels cross the boundary
       # as JSON, as they do from qbittorrent-build.yml.
       runs_on: ${{ toJSON(matrix.runs_on) }}
