@@ -4,4 +4,4 @@
 name: calibre-web
 description: "Calibre-Web 0.6.27, the web interface for a Calibre ebook library, slim (no ebook-convert). Tags: <version> (0.6.27), <minor> (0.6), latest, sha-<12>; per-arch <version>-amd64 and -arm64 are manifest inputs. No variants; pin by digest."
 upstream: https://github.com/janeczku/calibre-web
-version: "0.6.27"
+version: "0.6.28"
