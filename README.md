@@ -7,7 +7,7 @@ You're looking at one image of this repo — its own docs:
 
 | package | what it is | tags | variants |
 |---|---|---|---|
-| [`qbittorrent`](apps/qbittorrent/README.md) | qBittorrent 5.3.1 on libtorrent 1.2.20 or 2.1.3, static musl, in a default and a `10g` profile across amd64 and arm64 | `latest`, `<variant>`, `<qbt>-<variant>`, `<qbt minor>-<variant>`, `sha-<12>-<variant>[-<arch>]` | `lt1.2`, `lt1.2-10g`, `lt1.2-10g-znver3`, `lt2.1`, `lt2.1-10g`, `lt2.1-10g-znver3` |
+| [`qbittorrent`](apps/qbittorrent/README.md) | qBittorrent 5.3.1 on libtorrent 1.2.20 or 2.1.3, static musl, in a default and a `10g` profile across amd64 and arm64 | `latest`, `<variant>`, `<qbt>-<variant>`, `<qbt minor>-<variant>`, `sha-<12>-<variant>[-<arch>]` | `lt1.2`, `lt1.2-10g`, `lt2.1`, `lt2.1-10g` |
 | [`calibre-web`](apps/calibre-web/README.md) | Calibre-Web 0.6.27, the web interface for a Calibre library | `<version>`, `<minor>`, `latest`, `sha-<12>` | none |
 | [`jfa-go`](apps/jfa-go/README.md) | jfa-go 0.6.0, the page that invites people onto a Jellyfin server | `<version>`, `<minor>`, `latest`, `sha-<12>` | none |
 | [`deluge`](apps/deluge/README.md) | Deluge 2.2.0, headless: the daemon and the web UI from one image, on libtorrent 2.1.3 (default) or 1.2.20 | `<version>`, `<minor>`, `latest`, `<version>-<variant>`, `sha-<12>[-<variant>]` | `lt2.1.3` (default), `lt1.2.20` |
@@ -84,14 +84,13 @@ build is a compile matrix rather than a single base image.
 changed app for amd64 and arm64 on native runners, its `test.sh` on each,
 then the multi-arch manifests, pushed and signed. `apps-pull-request.yml` does
 the build and the test for a pull request and pushes nothing. qBittorrent has
-its own set: `qbittorrent-build.yml` (the compile matrix, including the
-`znver3` legs on the self-hosted runner), `qbittorrent-image.yml` (one leg) and
-`qbittorrent-pull-request.yml` (the two baseline legs, for a pull request). A
-pull request runs `.github/workflows/pull-request.yml` (actionlint, shellcheck,
-hadolint, the tag scheme, the unrar gate) and `.github/workflows/renovate-pins.yml`
-(the sha256s a Renovate bump leaves stale), and nothing that reaches the
-self-hosted runner. `ci-failing.yml` turns a red run of those build workflows
-into an issue.
+its own set: `qbittorrent-build.yml` (the compile matrix), `qbittorrent-image.yml`
+(one leg) and `qbittorrent-pull-request.yml` (the two baseline legs, for a pull
+request). A pull request runs `.github/workflows/pull-request.yml` (actionlint,
+shellcheck, hadolint, the tag scheme, the unrar gate) and
+`.github/workflows/renovate-pins.yml` (the sha256s a Renovate bump leaves
+stale), all of it on GitHub-hosted runners. `ci-failing.yml` turns a red run of
+those build workflows into an issue.
 
 ## How a pin moves
 

@@ -4,14 +4,13 @@ name: qbittorrent image
 # push and sign it on main.
 #
 # This file is a reusable workflow and only that. It is called from
-# qbittorrent-build.yml by the two jobs that own the matrices — image-hosted
-# (the eight legs on GitHub-hosted runners, all at once) and image-znver3 (the
-# two legs on the self-hosted runner, one at a time) — so it has no triggers of
-# its own: no push, no schedule, and above all no pull_request, because a fork
-# must never reach the self-hosted runner and qbittorrent-build.yml's trigger
-# set is the boundary that keeps it out. Only qbittorrent-build.yml and
+# qbittorrent-build.yml by the one job that owns its matrix, image-hosted (the
+# eight legs on GitHub-hosted runners, all at once), and from
+# qbittorrent-pull-request.yml, so it has no triggers of its own: no push, no
+# schedule, and above all no pull_request, because a fork must never start a
+# build that publishes. Only qbittorrent-build.yml and
 # qbittorrent-pull-request.yml call this, and the second one asks for the
-# baseline legs alone: its jobs grant `contents: read`, so a leg it starts
+# baseline amd64 legs alone: its jobs grant `contents: read`, so a leg it starts
 # cannot push or sign even if a step's `github.ref` guard ever stopped holding.
 #
 # Two things cross — or fail to cross — a reusable-workflow boundary in ways
@@ -58,17 +57,13 @@ on:
         required: true
         type: string
       march:
-        description: microarchitecture (x86-64-v2, znver3 or armv8-a)
+        description: microarchitecture (x86-64-v2 or armv8-a)
         required: true
         type: string
       platform:
         description: docker platform (linux/amd64 or linux/arm64)
         required: true
         type: string
-      multi:
-        description: whether this leg feeds a multi-arch manifest
-        required: true
-        type: boolean
       runs_on:
         description: runner labels, as a JSON array from toJSON(matrix.runs_on)
         required: true
@@ -80,16 +75,13 @@ env:
 jobs:
   image:
     name: build, verify, push (${{ inputs.name }})
-    # Where a leg runs is the caller's matrix. The baseline legs run on
-    # GitHub-hosted runners — native amd64 and native arm64, so the build needs
-    # no binfmt on any runner. The znver3 legs run on the project's self-hosted
-    # runner, the only machine known to be Zen 3: those binaries use AVX2/BMI2,
-    # so running their smoke test on an Intel or an older AMD host is a SIGILL,
-    # not a test.
+    # The caller's matrix names the runner, and every leg of both callers is
+    # GitHub-hosted: native amd64 or native arm64, so the build needs no binfmt
+    # on any runner.
     #
-    # Time is not the limit on either kind: the build takes 18.6 minutes at 6
-    # parallel jobs on the project's runner, against a 6-hour job limit, so 4
-    # vCPUs is still nowhere near it; disk (~20 GiB) is the constraint to watch.
+    # Time is not the limit: the build takes 18.6 minutes at 6 parallel jobs,
+    # against a 6-hour job limit, so 4 vCPUs is still nowhere near it; disk
+    # (~20 GiB) is the constraint to watch.
     runs-on: ${{ fromJSON(inputs.runs_on) }}
     # No permissions block: the job holds exactly what its caller granted (see
     # the header). qbittorrent-build.yml's grant is what pays for the push and
@@ -116,7 +108,7 @@ jobs:
       - name: Host tools for the binary checks
         run: |
           missing=()
-          for tool in readelf objdump file strings; do
+          for tool in readelf file strings; do
             command -v "${tool}" >/dev/null 2>&1 || missing+=("${tool}")
           done
           if (( ${#missing[@]} )); then
@@ -128,8 +120,8 @@ jobs:
         run: apps/qbittorrent/hack/versions.sh "${{ inputs.profile }}" "${{ inputs.march }}" "${{ inputs.arch }}" "${{ inputs.lt }}" >> "${GITHUB_ENV}"
 
       # One scheme for every tag (README, "Tags"). VARIANT is the variant's
-      # name, lt<line>[-10g][-znver3], and every tag is that name with
-      # something in front of it or nothing:
+      # name, lt<line>[-10g], and every tag is that name with something in
+      # front of it or nothing:
       #
       #   rolling    <VARIANT>                    latest build, any qBittorrent
       #   versioned  <qbt>-<VARIANT>              latest build of this qBittorrent
@@ -139,35 +131,25 @@ jobs:
       #
       # A tag with no arch suffix is a multi-arch manifest, which the manifest
       # job assembles (rolling, versioned, minor and `latest` alike, from the
-      # same inputs); a multi-arch leg pushes only its versioned tag per arch,
-      # as <qbt>-<VARIANT>-<arch>, so the manifest job has something to
-      # assemble. A per-arch image never carries the minor name: that name
-      # stands for the manifest over both architectures, so the manifest job
-      # points it at both. A single-image leg pushes its rolling, versioned and
-      # minor tags itself. The immutable tag carries the libtorrent line as well
-      # as the suffix, because both lines build a default and a `10g` image and
-      # would otherwise collide on every commit.
+      # same inputs); every leg pushes only its versioned tag per arch, as
+      # <qbt>-<VARIANT>-<arch>, so the manifest job has something to assemble.
+      # A per-arch image never carries the minor name: that name stands for
+      # the manifest over both architectures. The immutable tag
+      # carries the libtorrent line as well as the suffix, because both lines
+      # build a default and a `10g` image and would otherwise collide on every
+      # commit.
       - name: Compute the push tags
         run: |
           IMMUTABLE_TAG="sha-${GITHUB_SHA::12}-${VARIANT}-${ARCH}"
-          if [ "${{ inputs.multi }}" = "true" ]; then
-            PUSH_TAGS="${IMAGE_TAG}-${ARCH}"
-          else
-            PUSH_TAGS="${IMAGE_TAG} ${MINOR_TAG} ${VARIANT}"
-            if [ "${LATEST}" = "true" ]; then
-              PUSH_TAGS="${PUSH_TAGS} latest"
-            fi
-          fi
+          PUSH_TAGS="${IMAGE_TAG}-${ARCH}"
           {
             echo "PUSH_TAGS=${PUSH_TAGS}"
             echo "IMMUTABLE_TAG=${IMMUTABLE_TAG}"
           } >> "${GITHUB_ENV}"
 
       # BUILD_JOBS is the compile parallelism, and this build is memory-hungry
-      # (roughly 2 GiB per compiler process). A self-hosted runner sets it in its
-      # own environment, because its pod is the thing with a CPU and memory
-      # limit; anywhere else it is the core count, capped at the Dockerfile's
-      # default of 16.
+      # (roughly 2 GiB per compiler process), so it is the core count, capped at
+      # the Dockerfile's default of 16.
       - name: Build
         run: |
           jobs="${BUILD_JOBS:-$(nproc)}"
@@ -213,17 +195,6 @@ jobs:
             docker tag "${IMAGE}:${IMAGE_TAG}" "${IMAGE}:${tag}"
             docker push "${IMAGE}:${tag}"
           done
-
-      # cosign-installer v4 runs envsubst, which the self-hosted runner's stock
-      # actions-runner image does not carry; a hosted runner already has it.
-      - name: envsubst for cosign-installer
-        if: github.ref == 'refs/heads/main'
-        run: |
-          set -eu
-          if ! command -v envsubst >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq --no-install-recommends gettext-base
-          fi
 
       - name: Install cosign
         if: github.ref == 'refs/heads/main'

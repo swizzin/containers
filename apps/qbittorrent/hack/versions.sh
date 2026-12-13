@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Print the versions and build axes the Dockerfile builds, as shell assignments:
 #
-#   eval "$(hack/versions.sh)"                            # defaults
-#   eval "$(hack/versions.sh 10g znver3 amd64 1.2.20)"    # explicit axes
-#   eval "$(hack/versions.sh base x86-64-v2 amd64 2.1.3)" # the 2.1 line
+#   eval "$(hack/versions.sh)"                              # defaults
+#   eval "$(hack/versions.sh 10g x86-64-v2 amd64 1.2.20)"   # explicit axes
+#   eval "$(hack/versions.sh base x86-64-v2 amd64 2.1.3)"   # the 2.1 line
 #
 # Positional arguments, in order: PROFILE, MARCH, ARCH, LT. The Dockerfile is the
 # single source of truth for the version pins and for the axis defaults (its own
@@ -24,7 +24,7 @@
 # the image's labels. The names derived from the axes:
 #
 #   LT_LINE      1.2 | 2.1
-#   SUFFIX       "" | -10g | -10g-znver3
+#   SUFFIX       "" | -10g
 #   VARIANT      lt<line><SUFFIX>          the rolling tag, any qBittorrent
 #   IMAGE_TAG    <qbt>-<VARIANT>           the versioned tag
 #   MINOR_TAG    <qbt minor>-<VARIANT>     the tag on the qBittorrent minor
@@ -85,13 +85,13 @@ esac
 # baseline and records that in BUILD-INFO whatever MARCH says. Accepting
 # another value here would produce a tag (and a BUILD-INFO) that disagrees.
 case "${arch}:${march}" in
-    amd64:x86-64-v2|amd64:znver3|arm64:armv8-a) ;;
+    amd64:x86-64-v2|arm64:armv8-a) ;;
     arm64:*)
         printf 'versions: arm64 is compiled for armv8-a, got march %q for arm64\n' "${march}" >&2
         exit 1
         ;;
     *)
-        printf 'versions: unknown march %q for %s (want x86-64-v2 or znver3)\n' "${march}" "${arch}" >&2
+        printf 'versions: unknown march %q for %s (want x86-64-v2)\n' "${march}" "${arch}" >&2
         exit 1
         ;;
 esac
@@ -115,7 +115,6 @@ fi
 
 suffix=""
 [[ ${profile} == "10g" ]] && suffix="-10g"
-[[ ${march} == "znver3" ]] && suffix="${suffix}-znver3"
 
 qbt=$(arg QBT_VERSION)
 line="${lt%.*}"

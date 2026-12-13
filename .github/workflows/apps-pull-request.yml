@@ -2,10 +2,10 @@ name: apps pull request
 
 # The simple apps' pull-request check: build each changed apps/<name>/ for
 # amd64 and arm64 natively and run its test.sh. Nothing is pushed and nothing is
-# signed, and every step runs on a GitHub-hosted runner, so a fork's code never
-# reaches the self-hosted runner qBittorrent's znver3 legs need. The trigger is
-# pull_request, never pull_request_target, so a run uses the pull request's own
-# workflow files with a read-only token.
+# signed, and every step runs on a GitHub-hosted runner, so a fork's code
+# executes on GitHub's machines only. The trigger is pull_request, never
+# pull_request_target, so a run uses the pull request's own workflow files with
+# a read-only token.
 #
 # The image jobs are .github/workflows/apps-image.yml, the same ones a push to
 # main calls; `push: false` is what keeps them from logging in, pushing or

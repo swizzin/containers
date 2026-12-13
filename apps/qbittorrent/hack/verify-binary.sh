@@ -22,7 +22,7 @@ if [[ -z ${image} ]]; then
     exit 2
 fi
 
-for tool in docker readelf objdump file grep strings; do
+for tool in docker readelf file grep strings; do
     command -v "${tool}" >/dev/null 2>&1 || {
         printf 'verify-binary: host tool not found: %s\n' "${tool}" >&2
         exit 2
@@ -76,7 +76,7 @@ profile="${profile:-10g}"
 arch=$(sed -n 's/^arch=//p' "${tmpdir}/BUILD-INFO")
 arch="${arch:-amd64}"
 march=$(sed -n 's/^march=//p' "${tmpdir}/BUILD-INFO")
-march="${march:-znver3}"
+march="${march:-x86-64-v2}"
 lt=$(sed -n 's/^libtorrent=//p' "${tmpdir}/BUILD-INFO")
 lt="${lt:-${LT_VERSION}}"
 if [[ ${allocator} != "mimalloc" ]]; then
@@ -154,14 +154,12 @@ fi
 # survives -s and LTO, so the exact -march value can be read back out of the
 # stripped binary. The ELF machine field asserts the architecture.
 #
-# For znver3 an instruction census then shows the -march flag was not inert:
-# the compiled code contains BMI2 (shlx/shrx/sarx/mulx/rorx) and ymm (VEX/AVX)
-# instructions. For the baseline the census cannot say the opposite: OpenSSL's
-# hand-written assembly carries BMI2 and AVX2 paths that it selects at run time
-# from cpuid, so they are in every amd64 binary and run only on a CPU that has
-# them. What the baseline promises is that the compiler was never told it may
-# use them, so that is what is checked: every -march recorded in the binary is
-# x86-64 or x86-64-v2, and no recorded switch enables an extension beyond it.
+# An instruction census cannot prove the baseline: OpenSSL's hand-written
+# assembly carries BMI2 and AVX2 paths that it selects at run time from cpuid,
+# so they are in every amd64 binary and run only on a CPU that has them. What
+# the baseline promises is that the compiler was never told it may use them, so
+# that is what is checked: every -march recorded in the binary is x86-64 or
+# x86-64-v2, and no recorded switch enables an extension beyond it.
 # --------------------------------------------------------------------------
 machine=$(readelf -h "${bin}" | sed -n 's/^[[:space:]]*Machine:[[:space:]]*//p')
 printf '      ELF machine: %s\n' "${machine}"
@@ -180,38 +178,27 @@ else
     bad "compiler flags recorded in the binary contain -march=${march}"
 fi
 
-if [[ ${arch} == "arm64" ]]; then
-    ok "arm64 binary carries no x86 BMI2/AVX instructions (AArch64)"
-else
-    objdump -d --no-show-raw-insn "${bin}" >"${tmpdir}/disasm.txt"
-    bmi2=$(grep -cE '[[:space:]](shlx|shrx|sarx|mulx|rorx)([[:space:]]|$)' "${tmpdir}/disasm.txt" || true)
-    avx=$(grep -c 'ymm' "${tmpdir}/disasm.txt" || true)
-    printf '      instruction census: BMI2=%s ymm=%s\n' "${bmi2}" "${avx}"
-    if [[ ${march} == "znver3" ]]; then
-        if ((bmi2 > 0)); then ok "compiled code contains BMI2 instructions"; else bad "compiled code contains BMI2 instructions"; fi
-        if ((avx > 0)); then ok "compiled code contains AVX (ymm) instructions"; else bad "compiled code contains AVX (ymm) instructions"; fi
+if [[ ${arch} == "amd64" ]]; then
+    readelf -p .GCC.command.line "${bin}" >"${tmpdir}/switches.txt" 2>/dev/null || true
+    marches=$(grep -oE -- '-march=[^[:space:]]+' "${tmpdir}/switches.txt" | sort -u | tr '\n' ' ')
+    printf '      recorded -march values: %s\n' "${marches:-none}"
+    above=""
+    for m in ${marches}; do
+        case "${m}" in
+            -march=x86-64 | -march=x86-64-v2) ;;
+            *) above="${above} ${m}" ;;
+        esac
+    done
+    if [[ -n ${marches} && -z ${above} ]]; then
+        ok "every recorded -march is at most x86-64-v2"
     else
-        readelf -p .GCC.command.line "${bin}" >"${tmpdir}/switches.txt" 2>/dev/null || true
-        marches=$(grep -oE -- '-march=[^[:space:]]+' "${tmpdir}/switches.txt" | sort -u | tr '\n' ' ')
-        printf '      recorded -march values: %s\n' "${marches:-none}"
-        above=""
-        for m in ${marches}; do
-            case "${m}" in
-                -march=x86-64 | -march=x86-64-v2) ;;
-                *) above="${above} ${m}" ;;
-            esac
-        done
-        if [[ -n ${marches} && -z ${above} ]]; then
-            ok "every recorded -march is at most x86-64-v2"
-        else
-            bad "every recorded -march is at most x86-64-v2 (found:${above:- none recorded})"
-        fi
-        extensions=$(grep -oE -- '-m(avx[0-9a-z]*|bmi2?|fma|f16c|lzcnt|movbe|adx|sha|vaes|vpclmulqdq|gfni)([[:space:]]|$)' "${tmpdir}/switches.txt" | sort -u | tr -d '\n' || true)
-        if [[ -z ${extensions} ]]; then
-            ok "no recorded switch enables an extension beyond x86-64-v2"
-        else
-            bad "no recorded switch enables an extension beyond x86-64-v2 (found: ${extensions})"
-        fi
+        bad "every recorded -march is at most x86-64-v2 (found:${above:- none recorded})"
+    fi
+    extensions=$(grep -oE -- '-m(avx[0-9a-z]*|bmi2?|fma|f16c|lzcnt|movbe|adx|sha|vaes|vpclmulqdq|gfni)([[:space:]]|$)' "${tmpdir}/switches.txt" | sort -u | tr -d '\n' || true)
+    if [[ -z ${extensions} ]]; then
+        ok "no recorded switch enables an extension beyond x86-64-v2"
+    else
+        bad "no recorded switch enables an extension beyond x86-64-v2 (found: ${extensions})"
     fi
 fi
 

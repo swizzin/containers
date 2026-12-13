@@ -12,7 +12,7 @@ container: same binary name, same `/config` layout, same environment variables.
 | `<variant>` | `lt1.2-10g` | yes, every build of that variant | the latest build of that variant, whatever qBittorrent it carries |
 | `<qbt>-<variant>` | `5.3.1-lt1.2-10g` | yes, every build of that variant on that release | the versioned tag |
 | `<qbt minor>-<variant>` | `5.3-lt1.2-10g` | yes, every build of that variant on that minor | the minor tag, patch releases included |
-| `sha-<12>-<variant>` | `sha-0123456789ab-lt1.2-10g` | no, immutable | this commit's variant (a manifest, or the one image of a znver3 variant) |
+| `sha-<12>-<variant>` | `sha-0123456789ab-lt1.2-10g` | no, immutable | this commit's variant, a multi-arch manifest |
 | `sha-<12>-<variant>-<arch>` | `sha-0123456789ab-lt2.1-amd64` | no, immutable | one architecture of it, a single image |
 
 ### Variants
@@ -21,10 +21,11 @@ container: same binary name, same `/config` layout, same environment variables.
 |---|---|---|---|
 | `lt1.2` | `-lt1.2` (and `latest` today) | libtorrent 1.2.20, default profile, baseline CPU, multi-arch manifest | the smallest box, on the line qBittorrent's 10g images started on |
 | `lt1.2-10g` | `-lt1.2-10g` | libtorrent 1.2.20, `10g` profile, baseline CPU, multi-arch manifest | a 10 Gbit box on the 1.2 line |
-| `lt1.2-10g-znver3` | `-lt1.2-10g-znver3` | libtorrent 1.2.20, `10g` profile, `znver3` amd64, single image | AMD Zen 3 or newer, on the 1.2 line |
 | `lt2.1` | `-lt2.1` | libtorrent 2.1.3, default profile, baseline CPU, multi-arch manifest | the smallest box, on the current libtorrent line |
 | `lt2.1-10g` | `-lt2.1-10g` | libtorrent 2.1.3, `10g` profile, baseline CPU, multi-arch manifest | a 10 Gbit box on the 2.1 line |
-| `lt2.1-10g-znver3` | `-lt2.1-10g-znver3` | libtorrent 2.1.3, `10g` profile, `znver3` amd64, single image | AMD Zen 3 or newer, on the 2.1 line |
+
+The Zen 3 variants (`lt1.2-10g-znver3`, `lt2.1-10g-znver3`) are retired: they
+are no longer built, and their last published tags stay on `ghcr.io`.
 
 Pin by digest when the image itself has to stay the same:
 
@@ -51,25 +52,21 @@ An immutable tag is never re-pushed: the jobs refuse to overwrite one, so
 the line is enough to keep every leg's immutable name distinct.
 
 A tag whose last element is an architecture (`-amd64`, `-arm64`) is a single
-image; a tag with no architecture is a multi-arch **manifest** (or, for a
-`znver3` variant, its one amd64 image). The per-arch images a manifest is
-assembled from are pushed as `<qbt>-<variant>-amd64` and `-arm64`: they are
-the manifest's inputs, re-pointed on every push, and not intended for pinning.
-No per-arch image carries the minor name: it stands for the manifest over both
-architectures, so the job that assembles a manifest is the one that points it.
+image; a tag with no architecture is a multi-arch **manifest**. The per-arch
+images a manifest is assembled from are pushed as `<qbt>-<variant>-amd64` and
+`-arm64`: they are the manifest's inputs, re-pointed on every push, and not
+intended for pinning. No per-arch image carries the minor name: it stands for
+the manifest over both architectures, so the job that assembles a manifest is
+the one that points it.
 
 Tags from before this scheme (`5.3.0-lt1.2.20`, `5.3.0-lt2.1.2-10g`, ...) stay
 where they are, but they are no longer pushed: they will not see another build.
-The same goes for `lt1.2-10g-znver3-mimalloc`, the tag from when the allocator
-was a separate axis: the allocator is not in a tag, so `lt1.2-10g-znver3` is its
+The same goes for a tag from when the allocator was a separate axis (`-mimalloc`
+in its name): the allocator is not in a tag, so the variant's own name is its
 successor.
 
 ### CPU requirement
 
-- `lt1.2-10g-znver3` and `lt2.1-10g-znver3`: compiled with
-  `-march=znver3 -mtune=znver3` — AMD Zen 3 (Ryzen 5000, EPYC 7003) or newer
-  (AVX2, BMI2, FMA, VAES, …). **On anything older the binary will die with
-  SIGILL.**
 - `lt1.2` and `lt1.2-10g` (amd64), and `lt2.1` and `lt2.1-10g` (amd64), which
   includes `latest`: compiled with `-march=x86-64-v2` (SSE4.2, POPCNT, …), the
   baseline that runs on any x86-64 CPU from ~2009 on.
@@ -78,12 +75,11 @@ successor.
 
 `verify-binary.sh` asserts the exact architecture and `-march` of every build:
 the ELF machine and the recorded `.GCC.command.line` flags (see
-[Verification](#verification)). A `znver3` build must also contain BMI2 and AVX
-instructions, which proves its flag took effect. An `x86-64-v2` build is checked
-by its flags instead: every recorded `-march` is `x86-64` or `x86-64-v2` and no
-switch enables an extension beyond it. Counting instructions cannot prove a
-baseline, because OpenSSL's hand-written assembly carries BMI2 and AVX2 paths
-that it picks at run time, only on a CPU that has them.
+[Verification](#verification)). An `x86-64-v2` build is checked by its flags:
+every recorded `-march` is `x86-64` or `x86-64-v2` and no switch enables an
+extension beyond it. Counting instructions cannot prove a baseline, because
+OpenSSL's hand-written assembly carries BMI2 and AVX2 paths that it picks at run
+time, only on a CPU that has them.
 
 ## Running it
 
@@ -169,14 +165,12 @@ completion* at it, as above.
 | 1.2.20 | base | baseline | arm64 | `lt1.2` |
 | 1.2.20 | 10g | baseline | amd64 | `lt1.2-10g` |
 | 1.2.20 | 10g | baseline | arm64 | `lt1.2-10g` |
-| 1.2.20 | 10g | znver3 | amd64 | `lt1.2-10g-znver3` |
 | 2.1.3 | base | baseline | amd64 | `lt2.1` |
 | 2.1.3 | base | baseline | arm64 | `lt2.1` |
 | 2.1.3 | 10g | baseline | amd64 | `lt2.1-10g` |
 | 2.1.3 | 10g | baseline | arm64 | `lt2.1-10g` |
-| 2.1.3 | 10g | znver3 | amd64 | `lt2.1-10g-znver3` |
 
-Every one of the ten legs links mimalloc; the profile changes two libtorrent
+Every one of the eight legs links mimalloc; the profile changes two libtorrent
 defaults, never the allocator.
 
 The default and `10g` profiles differ only in two compile-only libtorrent
@@ -196,9 +190,8 @@ leg on a runner of the leg's architecture.
 
 The defaults are the safe build on purpose: `base` and `x86-64-v2`, so a bare
 `docker build apps/qbittorrent` is an image that runs on any x86-64 CPU from
-~2009 on, on the default libtorrent line. The `10g` profile and the `znver3`
-target are opt-ins, because each of them is wrong for a box that did not ask
-for it.
+~2009 on, on the default libtorrent line. The `10g` profile is an opt-in,
+because it is wrong for a box that did not ask for it.
 
 ### Patches
 
@@ -252,8 +245,7 @@ build defaults are read again each time, because a plain Release build is not
 the plain allocator (see the options above). The release tarball is pinned by
 sha256 (`MIMALLOC_TAG` + `MIMALLOC_SHA256` in the Dockerfile), and the object
 is compiled with the same per-target flags as everything else:
-`-march=znver3 -mtune=znver3` on a znver3 build, `-march=x86-64-v2
--mtune=generic` on an amd64 baseline build, `-march=armv8-a` on arm64.
+`-march=x86-64-v2 -mtune=generic` on amd64, `-march=armv8-a` on arm64.
 
 `/app/BUILD-INFO` records `allocator=mimalloc` (a fact about the build, not an
 axis), plus `mimalloc_tag`, `mimalloc_sha256`, `mimalloc_stats` and
@@ -270,10 +262,9 @@ apps/qbittorrent/hack/smoke.sh        qbittorrent:5.3.1-lt1.2
 version strings, absence of gcov/profiling/tcmalloc artefacts, static linkage,
 the recorded compiler flags (`.GCC.command.line`, written by
 `-frecord-gcc-switches` and preserved through `-s` and LTO), the ELF machine
-(asserts amd64 vs arm64 against the build's `arch`), and an instruction census:
-BMI2 and AVX instructions must be present in a `znver3` build and absent from an
-`x86-64-v2` build. It also checks the image layout, user, entrypoint,
-environment and labels. Both scripts read the libtorrent line from
+(asserts amd64 vs arm64 against the build's `arch`), and, on amd64, that every
+recorded `-march` is at most `x86-64-v2`. It also checks the image layout, user,
+entrypoint, environment and labels. Both scripts read the libtorrent line from
 `/app/BUILD-INFO`, so the version string they expect and the patch they compare
 against `libtorrent_patch_sha256` are the line the image was actually built on,
 not the Dockerfile's default. `BUILD-INFO` also records
@@ -332,15 +323,14 @@ naming the same bytes.
 `.github/workflows/qbittorrent-build.yml` builds and verifies on every push to
 `main` and on `workflow_dispatch`, and pushes to `ghcr.io/swizzin/qbittorrent`
 only from `main`. It is triggered only by changes under `apps/qbittorrent/` and
-by those two workflow files, so another app's release never rebuilds this one. It runs ten variants: five on libtorrent 1.2.20 and five on 2.1.3,
-each leg handed to `.github/workflows/qbittorrent-image.yml`, the reusable workflow that
+by those two workflow files, so another app's release never rebuilds this one.
+It runs eight variants: four on libtorrent 1.2.20 and four on 2.1.3, each leg
+handed to `.github/workflows/qbittorrent-image.yml`, the reusable workflow that
 builds, verifies, smoke tests and — on `main` — pushes and signs one variant.
-The eight legs that run on GitHub-hosted runners do so in parallel, so a push
-waits for the longest build rather than the sum of all ten; the two znver3
-legs share the one self-hosted runner and run one at a time (`max-parallel: 1`).
-A final job waits for both and assembles the default and `10g` multi-arch
-manifests of both lines from the per-arch images. Images are only pushed after
-the checks pass.
+Every leg runs on a GitHub-hosted runner and they all run in parallel, so a push
+waits for the longest build rather than the sum of all eight. A final job waits
+for them and assembles the default and `10g` multi-arch manifests of both lines
+from the per-arch images. Images are only pushed after the checks pass.
 
 Where a variant runs follows from its CPU target:
 
@@ -348,27 +338,24 @@ Where a variant runs follows from its CPU target:
 |---|---|---|
 | `lt<lt>-amd64`, `lt<lt>-10g-amd64` (`x86-64-v2`) | `ubuntu-24.04` | the baseline ISA: builds and runs on any x86-64 host |
 | `lt<lt>-arm64`, `lt<lt>-10g-arm64` (`armv8-a`) | `ubuntu-24.04-arm` | native arm64: the runtime image and the smoke test are arm64 code, so nothing is emulated |
-| `lt1.2.20-10g-znver3`, `lt2.1.3-10g-znver3` | self-hosted, labelled `znver3` | a `znver3` binary dies with SIGILL on any other CPU, so its smoke test needs the target |
 
-Both lines have the same five legs: the two default-profile baselines, the 10g
-baseline on amd64 and arm64, and 10g-znver3. Every leg links mimalloc, default
-profile and 10g alike.
+Both lines have the same four legs: the default profile and the `10g` profile,
+each on amd64 and arm64. Every leg links mimalloc, default profile and 10g
+alike.
 
 No job registers qemu binfmt: the handlers are kernel-global, so on a shared
 build host that changes the host, not the container. None is needed: every leg
 runs on a runner of its own architecture and compiles natively, arm64 included.
 
-A self-hosted runner exports `BUILD_JOBS` to cap compile parallelism, because
-its pod is the thing with a CPU and memory limit; anywhere else the workflow
-uses the core count, capped at the Dockerfile's default of 16. The workflow
-installs `binutils` and `file` for `hack/verify-binary.sh` when they are
-missing.
+The workflow caps compile parallelism at the runner's core count, and at the
+Dockerfile's default of 16. It installs `binutils` and `file` for
+`hack/verify-binary.sh` when they are missing.
 
-`.github/workflows/pull-request.yml` is the pull-request check, and it never
-runs on the self-hosted runner: `pull_request` (never `pull_request_target`),
-`contents: read`, no secrets, nothing built and nothing pushed. It runs
-actionlint, shellcheck over `hack/*.sh`, `conf/entrypoint.sh` and
-`conf/qbt-unpack`, hadolint over the Dockerfile, and the axis and tag scheme
+`.github/workflows/pull-request.yml` is the pull-request check, and every step
+of it runs on a GitHub-hosted runner: `pull_request` (never
+`pull_request_target`), `contents: read`, no secrets, nothing built and nothing
+pushed. It runs actionlint, shellcheck over `hack/*.sh`, `conf/entrypoint.sh`
+and `conf/qbt-unpack`, hadolint over the Dockerfile, and the axis and tag scheme
 `hack/versions.sh` derives. Everything else has to be checked against a built
 image, so `verify-binary.sh` and `smoke.sh` run on `main` only.
 
@@ -438,12 +425,6 @@ docker buildx build --load --platform linux/amd64 \
   -t qbittorrent:5.3.1-lt1.2-10g \
   apps/qbittorrent
 
-# 10g profile, znver3 amd64
-docker buildx build --load --platform linux/amd64 \
-  --build-arg PROFILE=10g --build-arg MARCH=znver3 \
-  -t qbittorrent:5.3.1-lt1.2-10g-znver3 \
-  apps/qbittorrent
-
 # the same on libtorrent 2.1.3: the line is LT_VERSION, everything else matches
 docker buildx build --load --platform linux/amd64 \
   --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=base \
@@ -451,8 +432,8 @@ docker buildx build --load --platform linux/amd64 \
   -t qbittorrent:5.3.1-lt2.1 \
   apps/qbittorrent
 docker buildx build --load --platform linux/amd64 \
-  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=10g --build-arg MARCH=znver3 \
-  -t qbittorrent:5.3.1-lt2.1-10g-znver3 \
+  --build-arg LT_VERSION=2.1.3 --build-arg PROFILE=10g --build-arg MARCH=x86-64-v2 \
+  -t qbittorrent:5.3.1-lt2.1-10g \
   apps/qbittorrent
 
 # arm64 (on an arm64 host)
@@ -475,7 +456,7 @@ the same pin resolves amd64 and arm64). Patches are copied into the script's
 patch tree before the build, so the compile step needs no network access for
 patches.
 
-About 10–15 minutes on a 24-thread Zen 3 host. `--build-arg BUILD_JOBS=`
+About 10–15 minutes on a 24-thread host. `--build-arg BUILD_JOBS=`
 controls parallelism; the default is 16 to stay inside 32 GiB of RAM.
 
 The Dockerfile fails the build if the libtorrent patch did not apply, if the

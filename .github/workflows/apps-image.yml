@@ -6,9 +6,9 @@ name: app image
 #
 # This file is a reusable workflow and only that. It has no triggers, so it
 # cannot be started directly: apps.yml calls it on a push to main and
-# apps-pull-request.yml calls it on a pull request. Both callers are
-# GitHub-hosted-runner only; this file never selects a self-hosted runner, so a
-# fork's code cannot reach one.
+# apps-pull-request.yml calls it on a pull request. Both callers run every leg
+# on a GitHub-hosted runner, so a fork's code executes on GitHub's machines
+# only.
 #
 # Permissions are not declared here: a called workflow can hold no more than
 # its caller grants, and the two callers need different sets — apps.yml grants

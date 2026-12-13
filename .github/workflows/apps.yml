@@ -7,8 +7,7 @@ name: apps
 # or all of them, which is how the first publish after a merge happens when the
 # merge commit carries [skip ci].
 #
-# Everything here runs on GitHub-hosted runners; nothing selects the
-# self-hosted runner qBittorrent's znver3 legs need. A fork cannot start this
+# Everything here runs on GitHub-hosted runners. A fork cannot start this
 # workflow: it has no pull_request trigger. A pull request is built, and never
 # pushed, by apps-pull-request.yml.
 #
