@@ -10,7 +10,7 @@ FROM ${PYTHON_IMAGE}
 ARG APP_VERSION
 # The upstream release, from PyPI's stable /packages/source/ alias. A bump is
 # both values together: the URL names APP_VERSION, the checksum is the file's.
-ARG CALIBREWEB_SHA256=6978e6143aedddf59d6709a060d1320159c17b7c986bec1878a6bd75f252f629
+ARG CALIBREWEB_SHA256=b94ba3d12cd92fb40bf3d6c6c54793ffeb4e1cc7f46a81a465fb4adfafa875db
 
 # Calibre's empty-library schema, from the pinned Calibre tag; the app cannot
 # create a library itself.
