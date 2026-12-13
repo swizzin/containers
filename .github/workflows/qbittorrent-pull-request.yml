@@ -6,11 +6,9 @@ name: qbittorrent pull request
 #
 # So a pull request that touches this app builds, verifies and smoke-tests the
 # one leg per libtorrent line that decides whether the pin works: the default
-# profile on baseline x86-64-v2, on a GitHub-hosted runner. The two 10g legs
-# and the two znver3 legs are not here. The 10g legs differ from the baseline
-# ones only in two compiled defaults, which the Dockerfile checks by name in
-# either profile; the znver3 legs stay on main because only that machine is Zen
-# 3 and their binaries take a SIGILL anywhere else.
+# profile on baseline x86-64-v2, on a GitHub-hosted runner. The two 10g legs are
+# not here: they differ from the baseline ones only in two compiled defaults,
+# which the Dockerfile checks by name in either profile.
 #
 # The legs are the reusable qbittorrent-image.yml, not a copy of it: same build
 # command, same verify-binary.sh and smoke.sh, same tags computed by

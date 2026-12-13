@@ -33,9 +33,8 @@ FROM --platform=${TARGETPLATFORM} ${ALPINE_IMAGE} AS build
 ARG TARGETPLATFORM
 ARG TARGETARCH
 
-# amd64 microarchitecture target: x86-64-v2 (baseline) or znver3 (Zen 3+). The
-# baseline is the default because a znver3 binary dies with SIGILL elsewhere. It
-# is ignored on arm64, which is always armv8-a.
+# amd64 microarchitecture target: x86-64-v2, the baseline every x86-64 CPU from
+# ~2009 on has. It is ignored on arm64, which is always armv8-a.
 ARG MARCH=x86-64-v2
 ARG BUILD_JOBS=16
 ARG QBT_VERSION

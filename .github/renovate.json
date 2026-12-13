@@ -446,7 +446,7 @@
       "allowedVersions": "/^3\\.5\\.\\d+$/"
     },
     {
-      "description": "The 1.2 line stays on libtorrent 1.2.x. A bump never crosses into 2.x: the two lines have separate compiled-defaults patch pairs, and a 1.2 image built on 2.x would be a different product under the same lt1.2 tag. All of the line's names are in one pull request (groupName) so the Dockerfile default, the five matrix legs and the manifest job move together, and the 2.1 line's bump cannot ride along in that pull request.",
+      "description": "The 1.2 line stays on libtorrent 1.2.x. A bump never crosses into 2.x: the two lines have separate compiled-defaults patch pairs, and a 1.2 image built on 2.x would be a different product under the same lt1.2 tag. All of the line's names are in one pull request (groupName) so the Dockerfile default, the four matrix legs and the manifest job move together, and the 2.1 line's bump cannot ride along in that pull request.",
       "matchDepNames": [
         "arvidn/libtorrent"
       ],
@@ -455,7 +455,7 @@
       "groupName": "libtorrent 1.2"
     },
     {
-      "description": "The 2.1 line stays on libtorrent 2.1.x, and for its own reason: a 2.x minor can change the disk layer that the 2.1 README's exclusions are written against, and this line's patch pair is regenerated from that tag's settings_pack.cpp. Same one-pull-request grouping as 1.2, so the default, the five legs and the manifest names are never half moved.",
+      "description": "The 2.1 line stays on libtorrent 2.1.x, and for its own reason: a 2.x minor can change the disk layer that the 2.1 README's exclusions are written against, and this line's patch pair is regenerated from that tag's settings_pack.cpp. Same one-pull-request grouping as 1.2, so the default, the four legs and the manifest names are never half moved.",
       "matchDepNames": [
         "arvidn/libtorrent"
       ],

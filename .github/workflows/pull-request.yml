@@ -4,15 +4,14 @@ name: pull request
 # start them.
 #
 # Every step runs on a GitHub-hosted runner and needs no secret. Nothing is
-# built, nothing is pushed, and this workflow never selects the self-hosted
-# runner, which is a privileged container builder on a machine we own: a fork's
-# code must never execute there. The trigger is pull_request, never
-# pull_request_target, so a run uses the pull request's own workflow files with
-# a read-only token.
+# built, nothing is pushed, and no job names a runner this project owns, so a
+# fork's code executes on GitHub's machines only. The trigger is pull_request,
+# never pull_request_target, so a run uses the pull request's own workflow files
+# with a read-only token.
 #
 # No image is built here: qBittorrent's legs are built by
 # qbittorrent-pull-request.yml (the two baseline ones, on a pull request) and
-# qbittorrent-build.yml (all ten, on main), and the simple apps are built by
+# qbittorrent-build.yml (all eight, on main), and the simple apps are built by
 # apps-pull-request.yml. So these checks need no image:
 # actionlint over the workflows, shellcheck over the shell scripts, hadolint
 # over each Dockerfile, the axis and tag scheme
@@ -181,42 +180,36 @@ jobs:
           lt12_arm64=$(tag base armv8-a arm64 1.2.20)
           lt12_10g_amd64=$(tag 10g x86-64-v2 amd64 1.2.20)
           lt12_10g_arm64=$(tag 10g armv8-a arm64 1.2.20)
-          lt12_10g_znver3=$(tag 10g znver3 amd64 1.2.20)
 
           lt21_amd64=$(tag base x86-64-v2 amd64 2.1.3)
           lt21_arm64=$(tag base armv8-a arm64 2.1.3)
           lt21_10g_amd64=$(tag 10g x86-64-v2 amd64 2.1.3)
           lt21_10g_arm64=$(tag 10g armv8-a arm64 2.1.3)
-          lt21_10g_znver3=$(tag 10g znver3 amd64 2.1.3)
 
           # A tag names the libtorrent line, never its patch release: 1.2.20
-          # is <qbt>-lt1.2, with the profile and microarchitecture suffixes in
-          # that order. The allocator is not in a tag: every image links
-          # mimalloc.
+          # is <qbt>-lt1.2, with the profile suffix after it. The allocator is
+          # not in a tag: every image links mimalloc.
           [[ ${lt12_amd64} == "${qbt}-lt1.2" ]]
           [[ ${lt12_arm64} == "${lt12_amd64}" ]]
           [[ ${lt12_10g_amd64} == "${lt12_amd64}-10g" ]]
           [[ ${lt12_10g_arm64} == "${lt12_10g_amd64}" ]]
-          [[ ${lt12_10g_znver3} == "${lt12_10g_amd64}-znver3" ]]
 
-          # The 2.1 line adds its own default, 10g and 10g-znver3 names: the
-          # same shape, on the other line.
+          # The 2.1 line adds its own default and 10g names: the same shape, on
+          # the other line.
           [[ ${lt21_amd64} == "${qbt}-lt2.1" ]]
           [[ ${lt21_arm64} == "${lt21_amd64}" ]]
           [[ ${lt21_10g_amd64} == "${lt21_amd64}-10g" ]]
           [[ ${lt21_10g_arm64} == "${lt21_10g_amd64}" ]]
-          [[ ${lt21_10g_znver3} == "${lt21_10g_amd64}-znver3" ]]
 
-          # Ten matrix legs, six versioned tags, and no tag assembled by
+          # Eight matrix legs, four versioned tags, and no tag assembled by
           # accident: each line's default and 10g are one multi-arch tag shared
-          # by their two arch legs, and its znver3 leg is a single image with a
-          # tag of its own. The architecture is never part of a moving tag.
+          # by their two arch legs. The architecture is never part of a moving
+          # tag.
           distinct=$(printf '%s\n' \
             "${lt12_amd64}" "${lt12_arm64}" "${lt12_10g_amd64}" \
-            "${lt12_10g_arm64}" "${lt12_10g_znver3}" \
-            "${lt21_amd64}" "${lt21_arm64}" "${lt21_10g_amd64}" \
-            "${lt21_10g_arm64}" "${lt21_10g_znver3}" | sort -u | wc -l)
-          [[ ${distinct} -eq 6 ]]
+            "${lt12_10g_arm64}" "${lt21_amd64}" "${lt21_arm64}" \
+            "${lt21_10g_amd64}" "${lt21_10g_arm64}" | sort -u | wc -l)
+          [[ ${distinct} -eq 4 ]]
 
           # Each variant also carries a tag on its qBittorrent minor,
           # <qbt major.minor>-<VARIANT>: for a user a tracker has pinned to a
@@ -224,18 +217,16 @@ jobs:
           # libtorrent, OpenSSL, Boost and Alpine rebuild under them. It is the
           # versioned tag with the patch release dropped, so it is derived from
           # the same QBT_VERSION and cannot name a version the build does not
-          # carry; the six moving tags have six, and the two arch legs of one
+          # carry; the four moving tags have four, and the two arch legs of one
           # variant share theirs exactly as they share the versioned tag.
           qbt_minor=$(cut -d. -f1-2 <<< "${qbt}")
           [[ $(minor base x86-64-v2 amd64 1.2.20) == "${qbt_minor}-lt1.2" ]]
           [[ $(minor base armv8-a arm64 1.2.20) == "${qbt_minor}-lt1.2" ]]
           [[ $(minor 10g x86-64-v2 amd64 1.2.20) == "${qbt_minor}-lt1.2-10g" ]]
-          [[ $(minor 10g znver3 amd64 1.2.20) == "${qbt_minor}-lt1.2-10g-znver3" ]]
           [[ $(minor base x86-64-v2 amd64 2.1.3) == "${qbt_minor}-lt2.1" ]]
-          [[ $(minor 10g znver3 amd64 2.1.3) == "${qbt_minor}-lt2.1-10g-znver3" ]]
+          [[ $(minor 10g x86-64-v2 amd64 2.1.3) == "${qbt_minor}-lt2.1-10g" ]]
           for axes in "base x86-64-v2 amd64 1.2.20" "10g armv8-a arm64 1.2.20" \
-            "10g znver3 amd64 1.2.20" "base armv8-a arm64 2.1.3" \
-            "10g x86-64-v2 amd64 2.1.3" "10g znver3 amd64 2.1.3"; do
+            "base armv8-a arm64 2.1.3" "10g x86-64-v2 amd64 2.1.3"; do
             read -ra a <<< "${axes}"
             # No architecture, no patch release, and it is not the versioned tag.
             [[ $(minor "${a[@]}") =~ ^[0-9]+\.[0-9]+-lt[0-9]+\.[0-9]+(-[a-z0-9]+)*$ ]]
@@ -246,20 +237,17 @@ jobs:
             "$(minor base armv8-a arm64 1.2.20)" \
             "$(minor 10g x86-64-v2 amd64 1.2.20)" \
             "$(minor 10g armv8-a arm64 1.2.20)" \
-            "$(minor 10g znver3 amd64 1.2.20)" \
             "$(minor base x86-64-v2 amd64 2.1.3)" \
             "$(minor base armv8-a arm64 2.1.3)" \
             "$(minor 10g x86-64-v2 amd64 2.1.3)" \
-            "$(minor 10g armv8-a arm64 2.1.3)" \
-            "$(minor 10g znver3 amd64 2.1.3)" | sort -u | wc -l)
-          [[ ${minors} -eq 6 ]]
+            "$(minor 10g armv8-a arm64 2.1.3)" | sort -u | wc -l)
+          [[ ${minors} -eq 4 ]]
 
           # Each versioned tag is its rolling tag with the qBittorrent version in
           # front, and no rolling tag starts with a digit: update tools read a
           # tag that does as a version, and a rolling tag is not one.
           for axes in "base x86-64-v2 amd64 1.2.20" "10g armv8-a arm64 1.2.20" \
-            "10g znver3 amd64 1.2.20" "base armv8-a arm64 2.1.3" \
-            "10g znver3 amd64 2.1.3"; do
+            "base armv8-a arm64 2.1.3" "10g x86-64-v2 amd64 2.1.3"; do
             read -ra a <<< "${axes}"
             [[ $(tag "${a[@]}") == "${qbt}-$(variant "${a[@]}")" ]]
             [[ $(variant "${a[@]}") =~ ^lt[0-9]+\.[0-9]+(-[a-z0-9]+)*$ ]]
@@ -272,58 +260,44 @@ jobs:
           [[ $(variant base x86-64-v2 amd64 "${LT_VERSION}") == "lt${default_line}" ]]
           carriers=0
           for axes in "base x86-64-v2 amd64 1.2.20" "10g x86-64-v2 amd64 1.2.20" \
-            "10g znver3 amd64 1.2.20" \
-            "base x86-64-v2 amd64 2.1.3" "10g x86-64-v2 amd64 2.1.3" \
-            "10g znver3 amd64 2.1.3"; do
+            "base x86-64-v2 amd64 2.1.3" "10g x86-64-v2 amd64 2.1.3"; do
             read -ra a <<< "${axes}"
             if [[ $(latest "${a[@]}") == true ]]; then carriers=$((carriers + 1)); fi
           done
           [[ ${carriers} -eq 1 ]]
 
           # Every leg's immutable name is distinct too: it carries the libtorrent
-          # line, the suffix and the arch, so neither line's default or 10g leg can
-          # collide with the other line's, nor with a single-image leg.
+          # line, the suffix and the arch, so neither line's default or 10g leg
+          # can collide with the other line's.
           immutables=$(printf '%s\n' \
             "$(immutable base x86-64-v2 amd64 1.2.20)" \
             "$(immutable base armv8-a arm64 1.2.20)" \
             "$(immutable 10g x86-64-v2 amd64 1.2.20)" \
             "$(immutable 10g armv8-a arm64 1.2.20)" \
-            "$(immutable 10g znver3 amd64 1.2.20)" \
             "$(immutable base x86-64-v2 amd64 2.1.3)" \
             "$(immutable base armv8-a arm64 2.1.3)" \
             "$(immutable 10g x86-64-v2 amd64 2.1.3)" \
-            "$(immutable 10g armv8-a arm64 2.1.3)" \
-            "$(immutable 10g znver3 amd64 2.1.3)" | sort -u | wc -l)
-          [[ ${immutables} -eq 10 ]]
+            "$(immutable 10g armv8-a arm64 2.1.3)" | sort -u | wc -l)
+          [[ ${immutables} -eq 8 ]]
 
-          # Those ten legs are split across build.yml's two image jobs, and
-          # the split has to stay a split: the eight hosted legs must not select
-          # the self-hosted runner (a leg that needs no CPU feature gains
-          # nothing there, and that runner is a privileged builder), and both
-          # znver3 legs must select it, being the only ones that
-          # cannot run anywhere else. The two lists together are still the
-          # ten legs asserted above, each with its own name.
+          # Those eight legs are the ones build.yml's matrix lists, and none of
+          # them may select a runner this project owns: a build that pushes and
+          # signs runs on GitHub's machines only. The list is still the eight
+          # legs asserted above, each with its own name.
           legs() {
-            awk -v job="  $1:" '
-              $0 == job { injob = 1; next }
-              injob && /^  [a-z][a-z0-9-]*:$/ { injob = 0 }
-              injob && /^ +- \{ name: / { print }
-            ' .github/workflows/qbittorrent-build.yml
+            awk '$0 ~ /^ +- \{ name: / { print }' \
+              .github/workflows/qbittorrent-build.yml
           }
-          hosted=$(legs image-hosted)
-          znver3=$(legs image-znver3)
-          hosted_legs=$(grep -c 'name:' <<< "${hosted}" || true)
-          znver3_legs=$(grep -c 'name:' <<< "${znver3}" || true)
-          [[ ${hosted_legs} -eq 8 ]]
-          [[ ${znver3_legs} -eq 2 ]]
-          [[ $((hosted_legs + znver3_legs)) -eq ${immutables} ]]
-          if grep -q 'self-hosted' <<< "${hosted}"; then
-            printf 'a hosted leg selects the self-hosted runner\n' >&2
+          all_legs=$(legs)
+          leg_count=$(grep -c 'name:' <<< "${all_legs}" || true)
+          [[ ${leg_count} -eq 8 ]]
+          [[ ${leg_count} -eq ${immutables} ]]
+          if grep -q 'self-hosted' <<< "${all_legs}"; then
+            printf 'a leg selects a self-hosted runner\n' >&2
             exit 1
           fi
-          [[ $(grep -c 'runs_on: \[self-hosted, linux, x64, znver3\]' <<< "${znver3}" || true) -eq 2 ]]
-          [[ $(printf '%s\n%s\n' "${hosted}" "${znver3}" \
-            | grep -oE 'name: [a-z0-9.-]+' | sort -u | wc -l) -eq 10 ]]
+          [[ $(grep -oE 'name: [a-z0-9.-]+' <<< "${all_legs}" \
+            | sort -u | wc -l) -eq 8 ]]
 
           # A bad axis is an error, not a silent fallback: versions.sh validates
           # the same combinations the Dockerfile does, so it cannot assemble a tag
@@ -340,24 +314,23 @@ jobs:
           bad musl base x86-64-v2 amd64 1.2.20   # the allocator is not an axis
           bad nah x86-64-v2 amd64 1.2.20         # unknown profile
           bad 10g znver4 amd64 1.2.20            # unknown march
-          bad 10g znver3 arm64 1.2.20            # arm64 is compiled for armv8-a; MARCH is ignored there
+          bad 10g znver3 amd64 1.2.20            # retired: not a march this build has
+          bad 10g x86-64-v2 arm64 1.2.20         # arm64 is compiled for armv8-a; MARCH is ignored there
           bad base armv8-a amd64 1.2.20          # armv8-a is not an amd64 target
           bad base x86-64-v2 amd64 2.0.9         # no patch pair for that libtorrent release
           bad base x86-64-v2 amd64 1.2           # a line is not a release: the tag needs its patch dir
 
-          # The suffixes are the three the scheme defines (the default
-          # profile's is empty): 10g and znver3, and nothing for the allocator,
-          # which is not an axis. Both lines reuse all three.
+          # The suffixes are the two the scheme defines (the default profile's
+          # is empty): 10g, and nothing for the allocator, which is not an axis.
+          # Both lines reuse both.
           suffixes=$(printf '%s\n' \
             "$(suffix base x86-64-v2 amd64 1.2.20)" \
             "$(suffix base armv8-a arm64 1.2.20)" \
             "$(suffix 10g x86-64-v2 amd64 1.2.20)" \
             "$(suffix 10g armv8-a arm64 1.2.20)" \
-            "$(suffix 10g znver3 amd64 1.2.20)" \
             "$(suffix base x86-64-v2 amd64 2.1.3)" \
-            "$(suffix 10g x86-64-v2 amd64 2.1.3)" \
-            "$(suffix 10g znver3 amd64 2.1.3)" | sort -u | wc -l)
-          [[ ${suffixes} -eq 3 ]]
+            "$(suffix 10g x86-64-v2 amd64 2.1.3)" | sort -u | wc -l)
+          [[ ${suffixes} -eq 2 ]]
 
           # The default profile is the image people pull without asking for
           # anything, so no tag, moving or immutable, names it.
@@ -377,12 +350,10 @@ jobs:
 
           printf 'tag scheme ok (versioned, rolling; latest = lt%s):\n' "${default_line}"
           for t in "${lt12_amd64}" "${lt12_10g_amd64}" \
-            "${lt12_10g_znver3}" "${lt21_amd64}" \
-            "${lt21_10g_amd64}" "${lt21_10g_znver3}"; do
+            "${lt21_amd64}" "${lt21_10g_amd64}"; do
             printf '  %-36s %s\n' "${t}" "${t#"${qbt}-"}"
           done
-          printf 'legs ok: %s hosted, %s on the self-hosted runner\n' \
-            "${hosted_legs}" "${znver3_legs}"
+          printf 'legs ok: %s, all on GitHub-hosted runners\n' "${leg_count}"
 
       # A simple app is everything under apps/ except qBittorrent: the generic
       # workflows build it from apps/<name>/ and read its version from
