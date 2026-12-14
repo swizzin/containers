@@ -22,7 +22,7 @@ ARG MKTORRENT_SHA256=d0f47500192605d01b5a2569c605e51ed319f557d24cfcbcb23a26d51d6
 FROM ${ALPINE_IMAGE} AS rutorrent
 
 ARG APP_VERSION
-ARG RUTORRENT_SHA256=94cdf527d6702ea361ad398a343a4c97240e3432836a50a94649699323cca7c9
+ARG RUTORRENT_SHA256=b857f6a1628e18081e91792af662fa543579242d24d4a0f1a79af9ecb1c6b7bd
 
 # ruTorrent's extra themes and the one third-party plugin, each pinned by
 # version and archive sha256; licences are in README.md.
