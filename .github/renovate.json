@@ -1,12 +1,15 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Every pin this repository carries, and what moves without a person. This is a rolling repository: a bump merges itself once the branch's checks are green, majors included, and the build is the gate -- a bump whose build fails stays red and open, and no rule here holds a version back by hand. .github/workflows/renovate-pins.yml does the mechanical half of a bump on the pull request itself: it runs hack/pins.sh --write over the app Dockerfiles the branch changes, which writes the sha256 of every ADD --checksum URL, the ones a variant's metadata.yaml build_args name included, and it regenerates apps/qbittorrent/patches/libtorrent/<version>/ with apps/qbittorrent/hack/lt-patches.sh when qBittorrent's libtorrent line moves. Its push carries the Renovate Pins App's token, so the build that proves the pin runs on the branch, and that App's address is in gitIgnoredAuthors so Renovate keeps rebasing a branch the bot committed to. What is checked: qbittorrent-pull-request.yml builds one baseline amd64 leg per libtorrent line on the pull request, apps-pull-request.yml builds and smoke-tests each simple app, pull-request.yml runs the linters plus the unrar gate (whose failure means linuxserver shipped a RARLAB beta -- an expected wait, not a break), and .github/workflows/ci-failing.yml turns a failure on main or on a renovate/ branch into one CI failing issue, commented on until main is green again. Two fences stay, and they mark an image's identity rather than holding a version back: each libtorrent line inside its own major.minor, and OpenSSL on 3.5, the LTS line both libtorrent lines are built against. The base images the Dockerfiles pull are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for. A pull request is rebased only on a conflict: a rolling repository's main moves with every merge, and rebasing each open bump on it re-ran every build for a diff the bump does not change. main's own push build proves what merged together.",
+  "description": "Every pin this repository carries, and what moves without a person. This is a rolling repository: a bump merges itself once the branch's checks are green, majors included, and the build is the gate -- a bump whose build fails stays red and open, and no rule here holds a version back by hand. .github/workflows/renovate-pins.yml does the mechanical half of a bump on the pull request itself: it runs hack/pins.sh --write over the app Dockerfiles the branch changes, which writes the sha256 of every ADD --checksum URL, the ones a variant's metadata.yaml build_args name included, and it regenerates apps/qbittorrent/patches/libtorrent/<version>/ with apps/qbittorrent/hack/lt-patches.sh when qBittorrent's libtorrent line moves. Its push carries the Renovate Pins App's token, so the build that proves the pin runs on the branch, and that App's address is in gitIgnoredAuthors so Renovate keeps rebasing a branch the bot committed to. What is checked: qbittorrent-pull-request.yml builds one baseline amd64 leg per libtorrent line on the pull request, apps-pull-request.yml builds and smoke-tests each simple app, pull-request.yml runs the linters plus the unrar gate (whose failure means linuxserver shipped a RARLAB beta -- an expected wait, not a break), and .github/workflows/ci-failing.yml turns a failure on main or on a renovate/ branch into one CI failing issue, commented on until main is green again. Three fences stay: each libtorrent line inside its own major.minor and OpenSSL on 3.5, the LTS line both libtorrent lines are built against, which mark an image's identity; and Python on its current minor, which moves by hand because a new minor is a new ABI for every compiled wheel. The base images the Dockerfiles pull are read by Renovate's own dockerfile manager, which resolves a FROM that names an ARG and reads the tag and the index digest at the ARG -- a regex manager over the same two ARGs produced an identical update for every digest bump, so it is not here. Everything else lives where no built-in manager looks (ARG values, metadata.yaml, a workflow matrix, a URL), which is what the custom managers below are for. A pull request is rebased only on a conflict: a rolling repository's main moves with every merge, and rebasing each open bump on it re-ran every build for a diff the bump does not change. main's own push build proves what merged together. Bumps land on two clocks. The apps themselves (qBittorrent, Deluge, Calibre-Web, jfa-go, rTorrent with ruTorrent, the toolbox's tools) and libtorrent, whose line names every variant, move as they are released. So do OpenSSL, curl and c-ares: nothing tells this repository when a GitHub tag or an image carries a security fix, nearly every OpenSSL 3.5 release does, and curl and c-ares are rTorrent's network path. Everything else waits for Monday (UTC) and arrives as one pull request per image, so an image is rebuilt once a week for its build inputs and a red pin holds only its own image. A vulnerability Renovate can see (OSV, the PyPI and npm pins) is never held.",
   "extends": [
     "config:recommended"
   ],
   "automerge": true,
   "platformAutomerge": false,
   "rebaseWhen": "conflicted",
+  "schedule": [
+    "* * * * 1"
+  ],
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
     "description": "A fix for a known vulnerability (OSV's database: the PyPI and npm pins) is opened at once, alone, labelled security: Renovate's own defaults for these take it out of the weekly schedule and the groups below.",
@@ -446,6 +449,13 @@
       "allowedVersions": "/^3\\.5\\.\\d+$/"
     },
     {
+      "description": "Python, the base of the deluge and calibre-web images, stays on 3.12 until a release line is moved to by hand: a new minor is a new ABI for every compiled wheel the images install, and the build cannot tell a line that is not ready yet (rencode had no 3.15 wheel and did not build from source) from one that never will be. The tag's digest still moves weekly with each image's build inputs; the line changes in a pull request that moves this fence with it.",
+      "matchDepNames": [
+        "docker.io/library/python"
+      ],
+      "allowedVersions": "/^3\\.12-/"
+    },
+    {
       "description": "The 1.2 line stays on libtorrent 1.2.x. A bump never crosses into 2.x: the two lines have separate compiled-defaults patch pairs, and a 1.2 image built on 2.x would be a different product under the same lt1.2 tag. All of the line's names are in one pull request (groupName) so the Dockerfile default, the four matrix legs and the manifest job move together, and the 2.1 line's bump cannot ride along in that pull request.",
       "matchDepNames": [
         "arvidn/libtorrent"
@@ -497,17 +507,6 @@
       "groupName": "rtorrent and ruTorrent"
     },
     {
-      "description": "One pull request for rtorrent themes and plugins: the pins are released together or only make sense together, and the image's own build and test.sh on the pull request are the compatibility gate.",
-      "matchDepNames": [
-        "dracula/rutorrent",
-        "blu3bird23/ruTorrent-ModernUI",
-        "sheriffmarley/ruTorrent-Material3",
-        "QuickBox/club-QuickBox",
-        "noctuum/rutorrent-plugin-fixdate"
-      ],
-      "groupName": "rtorrent themes and plugins"
-    },
-    {
       "description": "unrar comes from linuxserver's image, which builds whatever RARLAB last published, betas included: its 7.3.2-ls19 carries UNRAR 7.30 beta 2. The pin is tag and digest, the tag is read as <major>.<minor>.<patch>-ls<build>, and the bump merges like every other one -- behind pull-request.yml's unrar gate, which fails while RARLAB lists that minor as a beta and passes once its stable release is out, so a red gate here is a wait rather than a break. Every image carries the same pin, so one pull request moves them all.",
       "matchDepNames": [
         "ghcr.io/linuxserver/unrar"
@@ -516,36 +515,85 @@
       "groupName": "unrar"
     },
     {
-      "description": "What no image's identity rests on arrives weekly, on Mondays (UTC): the GitHub Actions and cosign groups, the base images' digest bumps (one group, so each image whose base moved builds once), and the Renovate version pull-request.yml validates with. App versions, libtorrent, OpenSSL, mimalloc and every other build input still move as they land, and a vulnerability fix is never held (vulnerabilityAlerts).",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "schedule": [
-        "* * * * 1"
-      ]
-    },
-    {
-      "description": "unrar keeps its own pull request: the gate may refuse it, and a refusal must not hold every other base image's digest.",
-      "matchManagers": [
-        "dockerfile"
-      ],
-      "matchUpdateTypes": [
-        "digest"
+      "description": "The weekly batch: every pin under apps/ that is neither an app, libtorrent, a security-path pin (the rule below) nor in a group of its own (mimalloc across three images, unrar behind its beta gate) is one pull request per image, on the Monday schedule set at the top. That is the base image's tag and digest, the qBittorrent build script, Boost, Calibre's schema, the ruTorrent themes and plugins, mktorrent and the test fixtures. mkbrr is one of these in apps/rutorrent and an app in apps/toolbox, which is why the toolbox has a rule of its own after this one. additionalBranchPrefix keys the branch by the app's directory, so each image's inputs are one branch, one build and one merge.",
+      "matchFileNames": [
+        "apps/**",
+        "!apps/toolbox/**"
       ],
       "matchDepNames": [
+        "!qbittorrent/qBittorrent",
+        "!deluge",
+        "!janeczku/calibre-web",
+        "!hrfee/jfa-go",
+        "!rakshasa/rtorrent",
+        "!Novik/ruTorrent",
+        "!arvidn/libtorrent",
+        "!openssl/openssl",
+        "!curlimages/curl",
+        "!c-ares/c-ares",
+        "!microsoft/mimalloc",
         "!ghcr.io/linuxserver/unrar"
       ],
-      "groupName": "base image digests",
+      "groupName": "build inputs",
+      "additionalBranchPrefix": "{{parentDir}}-",
+      "commitMessageTopic": "{{parentDir}} build inputs"
+    },
+    {
+      "description": "The same weekly batch for apps/toolbox, whose apps are its tools: mkbrr, par2cmdline-turbo and pyrosimple move as they are released (the rule after this one), and everything else in the toolbox waits for Monday in one pull request.",
+      "matchFileNames": [
+        "apps/toolbox/**"
+      ],
+      "matchDepNames": [
+        "!qbittorrent/qBittorrent",
+        "!deluge",
+        "!janeczku/calibre-web",
+        "!hrfee/jfa-go",
+        "!rakshasa/rtorrent",
+        "!Novik/ruTorrent",
+        "!arvidn/libtorrent",
+        "!openssl/openssl",
+        "!curlimages/curl",
+        "!c-ares/c-ares",
+        "!microsoft/mimalloc",
+        "!ghcr.io/linuxserver/unrar",
+        "!autobrr/mkbrr",
+        "!animetosho/par2cmdline-turbo",
+        "!pyrosimple"
+      ],
+      "groupName": "build inputs",
+      "additionalBranchPrefix": "{{parentDir}}-",
+      "commitMessageTopic": "{{parentDir}} build inputs"
+    },
+    {
+      "description": "The toolbox's tools are that image's apps, so they move as they are released, like the apps below. mkbrr is matched here by file because apps/rutorrent builds it too, and there it is a build input that waits for Monday.",
+      "matchFileNames": [
+        "apps/toolbox/**"
+      ],
+      "matchDepNames": [
+        "autobrr/mkbrr",
+        "animetosho/par2cmdline-turbo",
+        "pyrosimple"
+      ],
       "schedule": [
-        "* * * * 1"
+        "at any time"
       ]
     },
     {
+      "description": "What moves as it is released: the apps, libtorrent (each line's group above), and OpenSSL, curl and c-ares, the pins whose releases are security fixes nothing here would otherwise flag.",
       "matchDepNames": [
-        "renovate"
+        "qbittorrent/qBittorrent",
+        "deluge",
+        "janeczku/calibre-web",
+        "hrfee/jfa-go",
+        "rakshasa/rtorrent",
+        "Novik/ruTorrent",
+        "arvidn/libtorrent",
+        "openssl/openssl",
+        "curlimages/curl",
+        "c-ares/c-ares"
       ],
       "schedule": [
-        "* * * * 1"
+        "at any time"
       ]
     }
   ]
