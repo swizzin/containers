@@ -4,7 +4,7 @@
 name: rutorrent
 description: "ruTorrent 5.3.28 with php-fpm and every plugin tool, serving the shared tree the pod populates. Tags: <version> (5.3.28), <minor> (5.3), latest, sha-<12>, each also with -slim or -full; pin by digest. Variants: -slim (the default; no ffmpeg or sox) and -full (adds both)."
 upstream: https://github.com/Novik/ruTorrent
-version: "5.3.28"
+version: "5.3.29"
 
 # Two images from one Dockerfile. `slim` is the default and is also published
 # under the plain <version>, <version minor>, latest and sha-<12> tags; `full`
