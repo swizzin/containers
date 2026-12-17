@@ -301,6 +301,15 @@ print('libtorrent ' + result('core.get_libtorrent_version', []))
 settings = result('sessionsettings.get_session_settings', [['send_buffer_watermark']])
 print(f'setting {settings.get("send_buffer_watermark")}')
 
+# Turning the plugin off and on again from the web UI is the runtime path, which
+# starts it as a component; core.conf only exercises the startup path.
+result('core.disable_plugin', ['SessionSettings'])
+off = 'SessionSettings' not in result('core.get_enabled_plugins', [])
+on = result('core.enable_plugin', ['SessionSettings']) is True
+on = on and 'SessionSettings' in result('core.get_enabled_plugins', [])
+if off and on:
+    print('runtime enable')
+
 # An added magnet makes libtorrent raise alerts, which is what exercises
 # Deluge's alert thread on this line: on 2.1 wait_for_alert returns bool, so
 # the alert queue is drained without the 1.2-only crash, and an import or
@@ -347,6 +356,10 @@ grep -qx "libtorrent ${lt_full}" <<<"${json}" \
 grep -qx 'setting 1048576' <<<"${json}" \
     && ok "SessionSettings applied send_buffer_watermark from the preset file" \
     || bad "SessionSettings applied send_buffer_watermark from the preset file (got: ${json:-nothing})"
+
+grep -qx 'runtime enable' <<<"${json}" \
+    && ok "SessionSettings can be turned off and on again at runtime" \
+    || bad "SessionSettings can be turned off and on again at runtime (got: ${json:-nothing})"
 
 grep -q '^name deluge-smoke$' <<<"${json}" \
     && ok "the added magnet appears in core.get_torrents_status" \
