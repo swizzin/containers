@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.29
 #
-# The seedbox's command-line tools; README.md has the runtime contract, the
-# design notes and the pins.
+# The seedbox's command-line tools; docs/design.md has the runtime
+# contract and the design notes, docs/building.md the pins.
 
 # The image's own version, from metadata.yaml; the generic workflows pass it as
 # APP_VERSION and the OCI label records it. It is not defaulted.

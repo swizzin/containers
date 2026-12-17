@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.29
 #
-# Deluge 2.2.0 headless, one image per libtorrent line; README.md has the
-# runtime contract, the design notes and the pins.
+# Deluge 2.2.0 headless, one image per libtorrent line; docs/design.md has
+# the runtime contract and the design notes, docs/building.md the pins.
 
 ARG PYTHON_IMAGE=docker.io/library/python:3.12-alpine@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7
 
@@ -27,7 +27,7 @@ ARG LIBTORRENT_SHA256=de05681acc564651211b4351af7d633a7a225587f0604611d657729dec
 ARG BOOST_VERSION=1.92.0
 ARG BOOST_SHA256=e2a814b3a158ab482c7a3d330f8bf5a7a8423d258a4e2fb396996e00fcee2111
 
-# mimalloc, preloaded into the Python process (README "Why mimalloc"). The same
+# mimalloc, preloaded into the Python process (docs/design.md "Why mimalloc"). The same
 # release qBittorrent pins; a Renovate rule groups them.
 ARG MIMALLOC_TAG=v3.7.2
 ARG MIMALLOC_SHA256=17dc88504eeb6afd06608fb3ee9ded73e1b482a8a606fbccf195a0fd3200b7eb
@@ -59,7 +59,7 @@ ADD --checksum=sha256:${LIBTORRENT_SHA256} \
 
 # CMake rather than b2: it builds the C++ core into the extension module. musl
 # resolves symbols at load time, so libpython is linked last. The ABI-1 edit is
-# because Deluge 2.2.0 sets settings ABI 2 does not register (README).
+# because Deluge 2.2.0 sets settings ABI 2 does not register (docs/building.md "Pins to lift").
 RUN set -eux; \
     mkdir -p /tmp/libtorrent-src; \
     tar xzf /tmp/libtorrent.tar.gz -C /tmp/libtorrent-src --strip-components=1; \
@@ -175,7 +175,7 @@ ADD --checksum=sha256:${DELUGE_SHA256} \
 
 COPY patches/web-auth-bypass.patch /tmp/web-auth-bypass.patch
 
-# Two bounds Deluge 2.2.0 needs (README "Pins to lift"): pkg_resources was
+# Two bounds Deluge 2.2.0 needs (docs/building.md "Pins to lift"): pkg_resources was
 # removed in setuptools 82 and X509Req in pyOpenSSL 26.3. --no-compile keeps
 # every .pyc out, so a pruned package leaves no bytecode.
 # hadolint ignore=DL3018

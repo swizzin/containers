@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.29
 #
-# Calibre-Web from the pinned PyPI release; README.md has the runtime contract,
-# the design notes and the pins.
+# Calibre-Web from the pinned PyPI release; docs/design.md has the runtime contract
+# and the design notes, docs/building.md the pins.
 
 ARG PYTHON_IMAGE=docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 

@@ -1,6 +1,6 @@
 # rTorrent configuration for this image: the default command imports this file
 # and the smoke test runs it. The chart ships its own rc; the keys here are the
-# ones that one must set too (README, "The rc the chart ships").
+# ones that one must set too (docs/design.md, "Configuration").
 
 # The image is built --without-ncurses, so the display is a stub, and daemon
 # mode keeps rTorrent in the foreground with no terminal. It is not a fork:

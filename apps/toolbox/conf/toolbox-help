@@ -2,7 +2,7 @@
 # Print the toolbox's tools, one line each: the name and what it is for.
 #
 # This is the same list the login banner shows, and it is the only place the
-# image says what it carries; the README's table is the long form.
+# image says what it carries; docs/design.md is the long form.
 
 cat <<'EOF'
 Torrents
