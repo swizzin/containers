@@ -231,4 +231,4 @@ tables cover 0.16.16 and 0.16.18, it probes `system.sockets.available_alloc`
 `*_edited` load commands. An older 5.x release does not know the 0.16.18 port
 rename and is not a substitute, which is why the two versions are grouped in
 one Renovate pull request and the image's `test.sh` is the compatibility gate.
-rTorrent is never launched with `-D` (see the rtorrent image's README).
+rTorrent is never launched with `-D` (see the rtorrent image's [design notes](../../rtorrent/docs/design.md#016s-rpc-renames)).
