@@ -106,6 +106,12 @@ spec:
 
 Every image passes Pod Security `restricted`.
 
+### Time zone and umask
+
+Every image honours `TZ` (for example `TZ=Europe/Paris`). Every image except
+jfa-go honours `UMASK`. Set `UMASK=002` when other apps in the same group,
+like Sonarr or Radarr, need to move or delete your downloads.
+
 ## Verifying an image
 
 Every image is signed with [cosign](https://github.com/sigstore/cosign) in

@@ -142,10 +142,11 @@ COPY conf/pyrosimple-rpc /usr/local/bin/pyrosimple-rpc
 COPY conf/openssh-nss /usr/local/bin/openssh-nss
 COPY conf/pyrosimple.conf.example /opt/pyrosimple/config.example.toml
 COPY conf/toolbox-motd.sh /etc/profile.d/toolbox-motd.sh
+COPY conf/umask.sh /etc/profile.d/umask.sh
 
 RUN set -eux; \
     chmod 0755 /usr/local/bin/toolbox-help /usr/local/bin/pyrosimple-rpc /usr/local/bin/openssh-nss; \
-    chmod 0644 /etc/profile.d/toolbox-motd.sh /opt/pyrosimple/config.example.toml; \
+    chmod 0644 /etc/profile.d/toolbox-motd.sh /etc/profile.d/umask.sh /opt/pyrosimple/config.example.toml; \
     chmod 0755 /usr/bin/unrar /usr/local/bin/mkbrr; \
     for tool in ssh scp sftp ssh-keygen; do \
         ln -s openssh-nss "/usr/local/bin/${tool}"; \

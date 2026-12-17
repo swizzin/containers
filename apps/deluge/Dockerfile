@@ -167,7 +167,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # tini is PID 1; libstdc++ is the extension's DT_NEEDED beyond the base image's
 # libraries. apk resolves both from the pinned Alpine branch.
 # hadolint ignore=DL3018
-RUN apk add --no-cache tini libstdc++
+RUN apk add --no-cache tini libstdc++ tzdata
 
 ADD --checksum=sha256:${DELUGE_SHA256} \
     https://pypi.org/packages/source/d/deluge/deluge-${APP_VERSION}.tar.gz \
@@ -198,6 +198,7 @@ COPY --from=build /usr/local/lib/python3.12/site-packages/libtorrent*.so \
     /usr/local/lib/python3.12/site-packages/
 COPY --from=build /opt/mimalloc/lib/libmimalloc.so* /usr/local/lib/
 COPY --from=unrar /usr/bin/unrar-alpine /usr/bin/unrar
+COPY --chmod=0755 conf/with-umask /usr/local/bin/with-umask
 COPY --from=plugin /src/dist/*.egg \
     /usr/local/lib/python3.12/site-packages/deluge/plugins/
 
@@ -232,5 +233,5 @@ VOLUME /config
 # web UI is what the Gateway serves, and the RPC stays pod-internal by default.
 EXPOSE 8112 58846
 
-ENTRYPOINT ["/sbin/tini", "--"]
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/with-umask"]
 CMD ["/usr/local/bin/deluged", "-d", "-c", "/config"]

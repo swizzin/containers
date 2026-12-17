@@ -134,7 +134,7 @@ ENV HOME=/config
 # hadolint ignore=DL3018
 RUN set -eux; \
     apk add --no-cache \
-        tini ca-certificates \
+        tini ca-certificates tzdata \
         php84 php84-mbstring php84-posix \
         libstdc++ openssl zlib nghttp2-libs brotli-libs zstd-libs libpsl libidn2
 
@@ -148,6 +148,7 @@ COPY --from=build /usr/local/lib/libcares.so.2* /usr/local/lib/
 RUN ln -s /usr/bin/php84 /usr/local/bin/php
 
 COPY conf/rtorrent.rc.example /app/rtorrent.rc.example
+COPY --chmod=0755 conf/with-umask /usr/local/bin/with-umask
 
 RUN set -eux; \
     test -n "${APP_VERSION}"; \
@@ -158,5 +159,5 @@ WORKDIR /config
 VOLUME /config
 EXPOSE 51413/tcp 51413/udp
 
-ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/rtorrent"]
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/with-umask", "/usr/local/bin/rtorrent"]
 CMD ["-n", "-o", "import=/app/rtorrent.rc.example"]

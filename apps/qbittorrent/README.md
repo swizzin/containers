@@ -63,6 +63,8 @@ The image runs as any uid:gid and only writes to `/config` and `/tmp`, so
 | `QBT_WEBUI_PORT` | `8080` | WebUI port |
 | `QBT_TORRENTING_PORT` | unset | peer port |
 | `QBT_CONFIRM_LEGAL_NOTICE` | `1` | skips the legal notice on first start |
+| `UMASK` | unset | permissions for new files; `002` makes them group-writable |
+| `TZ` | `UTC` | time zone, for example `Europe/Paris` |
 
 Any qBittorrent command-line option works as a variable: `--foo-bar` becomes
 `QBT_FOO_BAR`. Ports are not baked into the image.

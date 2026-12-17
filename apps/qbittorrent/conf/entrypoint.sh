@@ -9,6 +9,15 @@
 
 set -euo pipefail
 
+# UMASK=002 makes new files group-writable, for apps that share a group.
+if [[ -n ${UMASK:-} ]]; then
+    if [[ ! ${UMASK} =~ ^[0-7]{1,4}$ ]]; then
+        printf 'entrypoint: UMASK must be up to 4 octal digits, got %s\n' "${UMASK}" >&2
+        exit 64
+    fi
+    umask "${UMASK}"
+fi
+
 config_root="${XDG_CONFIG_HOME:-/config}"
 app_dir="${config_root}/qBittorrent"
 

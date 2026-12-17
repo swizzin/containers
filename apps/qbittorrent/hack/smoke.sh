@@ -50,6 +50,8 @@ docker run -d --name "${name}" \
     -v "${cfg}:/config" \
     -e QBT_WEBUI_PORT="${webui_port}" \
     -e QBT_TORRENTING_PORT=6881 \
+    -e UMASK=002 \
+    -e TZ=Europe/Paris \
     "${image}" >/dev/null
 
 # Two libtorrent lines are built, each with its own version string, so the
@@ -141,6 +143,20 @@ comm=$(docker exec "${name}" cat /proc/1/comm)
 [[ ${comm} == 'catatonit' ]] \
     && ok "pid 1 is catatonit" \
     || bad "pid 1 is catatonit (got: ${comm})"
+
+umask_got=$(docker exec "${name}" sh -c '
+    for p in /proc/[0-9]*; do
+        [ "$(cat "${p}/comm" 2>/dev/null)" = qbittorrent-nox ] || continue
+        awk "/^Umask:/{print \$2}" "${p}/status"
+    done')
+[[ ${umask_got} == 0002 ]] \
+    && ok "UMASK=002 reaches qbittorrent-nox" \
+    || bad "UMASK=002 reaches qbittorrent-nox (got: ${umask_got})"
+
+tz_got=$(docker exec "${name}" date +%Z)
+[[ ${tz_got} == CET || ${tz_got} == CEST ]] \
+    && ok "TZ=Europe/Paris is honoured" \
+    || bad "TZ=Europe/Paris is honoured (got: ${tz_got})"
 
 owners=$(docker exec "${name}" sh -c '
     for p in /proc/[0-9]*; do
