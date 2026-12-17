@@ -1,0 +1,84 @@
+# ruTorrent, rTorrent and a web server, the same shape s5n runs.
+#
+#   cd apps/rutorrent/compose   (or copy this directory)
+#   mkdir -p config data/downloads/rtorrent srv run/php run/rtorrent
+#   docker compose up -d
+#
+# Then open http://localhost:8080/rutorrent/. Set PUID and PGID to the owner of
+# those directories (default 1000:1000). The web UI has no login of its own: it
+# only listens on localhost, so put your own auth in front before exposing it.
+
+x-app: &app
+  user: "${PUID:-1000}:${PGID:-1000}"
+  read_only: true
+  tmpfs:
+    - /tmp
+  environment:
+    UMASK: "002"
+    TZ: "${TZ:-UTC}"
+
+services:
+  # Copies ruTorrent into ./srv on every start, so the web server and
+  # rTorrent's event handlers see the same files. Runs once, then exits.
+  tree:
+    <<: *app
+    image: ghcr.io/swizzin/rutorrent:latest
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - mkdir -p /config/rutorrent/share/torrents &&
+        find /srv/rutorrent -mindepth 1 -delete &&
+        exec rutorrent-tree /srv/rutorrent
+    volumes:
+      - ./config:/config
+      - ./srv:/srv/rutorrent
+
+  rtorrent:
+    <<: *app
+    image: ghcr.io/swizzin/rtorrent:latest
+    restart: unless-stopped
+    depends_on:
+      tree:
+        condition: service_completed_successfully
+    ports:
+      - "51413:51413"
+      - "51413:51413/udp"
+    volumes:
+      - ./config:/config
+      - ./data:/data
+      - ./run/rtorrent:/run/rtorrent
+      - ./srv:/srv/rutorrent:ro
+
+  rutorrent:
+    <<: *app
+    image: ghcr.io/swizzin/rutorrent:latest
+    restart: unless-stopped
+    depends_on:
+      tree:
+        condition: service_completed_successfully
+      rtorrent:
+        condition: service_started
+    volumes:
+      - ./config:/config
+      - ./data:/data
+      - ./run/rtorrent:/run/rtorrent
+      - ./run/php:/run/php
+      - ./srv:/srv/rutorrent:ro
+
+  # nginx runs as its own uid in your group, so it can reach both sockets.
+  web:
+    image: nginxinc/nginx-unprivileged:alpine
+    restart: unless-stopped
+    user: "101:${PGID:-1000}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    depends_on:
+      - rutorrent
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./srv:/srv/rutorrent:ro
+      - ./run/rtorrent:/run/rtorrent:ro
+      - ./run/php:/run/php:ro
