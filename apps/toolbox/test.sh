@@ -36,6 +36,12 @@ entrypoint=$(docker image inspect -f '{{json .Config.Entrypoint}}' "${image}")
     && ok "entrypoint is tini" \
     || bad "entrypoint is tini (got: ${entrypoint})"
 
+# UMASK reaches login shells, docker exec ones included.
+got=$(docker run --rm -e UMASK=002 "${image}" bash -lc umask 2>/dev/null | tail -n 1)
+[[ ${got} == 0002 ]] \
+    && ok "UMASK=002 sets a login shell's umask" \
+    || bad "UMASK=002 sets a login shell's umask (got: ${got})"
+
 cmd=$(docker image inspect -f '{{json .Config.Cmd}}' "${image}")
 [[ ${cmd} == '["bash","-l"]' ]] \
     && ok "default command is a login shell" \

@@ -40,9 +40,22 @@ configured_user=$(docker image inspect -f '{{.Config.User}}' "${image}")
     || bad "image user is 65534:65534 (got: ${configured_user:-none})"
 
 entrypoint=$(docker image inspect -f '{{json .Config.Entrypoint}}' "${image}")
-[[ ${entrypoint} == '["/usr/bin/tini","--","/usr/local/bin/cps"]' ]] \
-    && ok "entrypoint is tini -> cps" \
-    || bad "entrypoint is tini -> cps (got: ${entrypoint})"
+[[ ${entrypoint} == '["/usr/bin/tini","--","/usr/local/bin/with-umask","/usr/local/bin/cps"]' ]] \
+    && ok "entrypoint is tini -> with-umask -> cps" \
+    || bad "entrypoint is tini -> with-umask -> cps (got: ${entrypoint})"
+
+# UMASK and TZ, for people running the image without the chart.
+got=$(docker run --rm --entrypoint /usr/local/bin/with-umask -e UMASK=002 "${image}" sh -c umask 2>&1)
+[[ ${got} == 0002 ]] \
+    && ok "UMASK=002 sets the umask" \
+    || bad "UMASK=002 sets the umask (got: ${got})"
+got=$(docker run --rm --entrypoint /usr/local/bin/with-umask -e UMASK=9 "${image}" true 2>&1) \
+    && bad "UMASK=9 is refused" \
+    || ok "UMASK=9 is refused"
+got=$(docker run --rm --entrypoint /usr/local/bin/with-umask -e TZ=Europe/Paris "${image}" date +%Z 2>&1)
+[[ ${got} == CET || ${got} == CEST ]] \
+    && ok "TZ=Europe/Paris is honoured" \
+    || bad "TZ=Europe/Paris is honoured (got: ${got})"
 
 exposed=$(docker image inspect -f '{{json .Config.ExposedPorts}}' "${image}")
 [[ ${exposed} == "{\"${port}/tcp\":{}}" ]] \

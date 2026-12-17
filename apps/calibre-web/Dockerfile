@@ -65,6 +65,8 @@ db.commit(); \
 db.close()"; \
     rm -f /tmp/metadata_sqlite.sql
 
+COPY --chmod=0755 conf/with-umask /usr/local/bin/with-umask
+
 RUN install -d -o 65534 -g 65534 -m 0755 /config
 
 # CALIBRE_DBPATH holds app.db and gdrive.db, CACHE_DIRECTORY the thumbnail cache
@@ -80,4 +82,4 @@ WORKDIR /config
 VOLUME /config
 EXPOSE 8083
 
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/cps"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/with-umask", "/usr/local/bin/cps"]

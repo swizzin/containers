@@ -7,9 +7,8 @@
 # tini's child stays rTorrent.
 system.daemon.set = true
 
-# Files rTorrent creates (session entries, downloads) are group-read/write and
-# world-readable, the seedbox default.
-system.umask.set = 0022
+# No system.umask.set: rTorrent keeps the container's umask, which UMASK sets
+# (with-umask). Setting it here would override UMASK.
 
 # The RPC socket. PHP-FPM dials it for ruTorrent and the web tier's /RPC2 route
 # passes the Arrs' XML-RPC to it; no TCP port ever carries it. 0660 is the

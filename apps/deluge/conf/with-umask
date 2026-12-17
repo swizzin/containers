@@ -1,0 +1,14 @@
+#!/bin/sh
+# Applies $UMASK, when it is set, then runs the image's command.
+# UMASK=002 makes new files group-writable, for apps that share a group.
+set -eu
+if [ -n "${UMASK:-}" ]; then
+    case ${UMASK} in
+        *[!0-7]* | ?????*)
+            printf 'with-umask: UMASK must be up to 4 octal digits, got %s\n' "${UMASK}" >&2
+            exit 64
+            ;;
+    esac
+    umask "${UMASK}"
+fi
+exec "$@"

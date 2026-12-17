@@ -90,9 +90,30 @@ configured_user=$(docker image inspect -f '{{.Config.User}}' "${image}")
     || bad "image user is 65534:65534 (got: ${configured_user:-none})"
 
 entrypoint=$(docker image inspect -f '{{json .Config.Entrypoint}}' "${image}")
-[[ ${entrypoint} == '["/usr/local/bin/php-fpm"]' ]] \
-    && ok "entrypoint is php-fpm" \
-    || bad "entrypoint is php-fpm (got: ${entrypoint})"
+[[ ${entrypoint} == '["/usr/local/bin/with-umask","/usr/local/bin/php-fpm"]' ]] \
+    && ok "entrypoint is with-umask -> php-fpm" \
+    || bad "entrypoint is with-umask -> php-fpm (got: ${entrypoint})"
+
+# UMASK and TZ, for people running the image without the chart.
+got=$(docker run --rm --entrypoint /usr/local/bin/with-umask -e UMASK=002 "${image}" sh -c umask 2>&1)
+[[ ${got} == 0002 ]] \
+    && ok "UMASK=002 sets the umask" \
+    || bad "UMASK=002 sets the umask (got: ${got})"
+got=$(docker run --rm --entrypoint /usr/local/bin/with-umask -e UMASK=9 "${image}" true 2>&1) \
+    && bad "UMASK=9 is refused" \
+    || ok "UMASK=9 is refused"
+got=$(docker run --rm --entrypoint /usr/local/bin/with-umask -e TZ=Europe/Paris "${image}" date +%Z 2>&1)
+[[ ${got} == CET || ${got} == CEST ]] \
+    && ok "TZ=Europe/Paris is honoured" \
+    || bad "TZ=Europe/Paris is honoured (got: ${got})"
+got=$(docker run --rm --entrypoint php -e TZ=Europe/Paris "${image}" -r 'echo date_default_timezone_get();' 2>&1)
+[[ ${got} == Europe/Paris ]] \
+    && ok "PHP takes its time zone from TZ" \
+    || bad "PHP takes its time zone from TZ (got: ${got})"
+got=$(docker run --rm --entrypoint php "${image}" -r 'echo date_default_timezone_get();' 2>&1)
+[[ ${got} == UTC ]] \
+    && ok "PHP defaults to UTC" \
+    || bad "PHP defaults to UTC (got: ${got})"
 
 printf 'image: %s\nrtorrent image: %s\n\n' "${image}" "${rtorrent_image}"
 

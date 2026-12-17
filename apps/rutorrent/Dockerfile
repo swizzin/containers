@@ -140,7 +140,8 @@ LABEL org.opencontainers.image.source="https://github.com/swizzin/containers" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.description="ruTorrent ${APP_VERSION} (${IMAGE_VARIANT})"
 
-ENV HOME=/config
+ENV HOME=/config \
+    TZ=UTC
 
 # php-fpm serves the tree; the CLI is what the task runner and the plugin
 # scripts execute. The extensions are the set ruTorrent's plugins ask for.
@@ -148,7 +149,7 @@ ENV HOME=/config
 # hadolint ignore=DL3018
 RUN set -eux; \
     apk add --no-cache \
-        ca-certificates curl gzip procps \
+        ca-certificates curl gzip procps tzdata \
         php84 php84-fpm php84-curl php84-mbstring php84-xml php84-simplexml \
         php84-sqlite3 php84-session php84-phar php84-ctype php84-openssl \
         mediainfo unzip 7zip; \
@@ -192,6 +193,7 @@ COPY conf/create-conf.local.php /app/rutorrent/plugins/create/conf.local.php
 COPY conf/geoip-conf.local.php /app/rutorrent/plugins/geoip/conf.local.php
 COPY conf/unpack-conf.local.php /app/rutorrent/plugins/unpack/conf.local.php
 COPY conf/rutorrent-tree /usr/local/bin/rutorrent-tree
+COPY --chmod=0755 conf/with-umask /usr/local/bin/with-umask
 COPY conf/php-fpm.conf /etc/php84/php-fpm.conf
 COPY conf/www.conf /etc/php84/php-fpm.d/www.conf
 COPY conf/php.ini /etc/php84/conf.d/99-s5n.ini
@@ -207,5 +209,5 @@ VOLUME /config
 
 # php-fpm is the container's process; the chart overrides the command to run the
 # tree script in an init container.
-ENTRYPOINT ["/usr/local/bin/php-fpm"]
+ENTRYPOINT ["/usr/local/bin/with-umask", "/usr/local/bin/php-fpm"]
 CMD ["--nodaemonize"]
