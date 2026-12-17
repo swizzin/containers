@@ -20,8 +20,10 @@ name: apps
 # An app with a `variants:` block in its metadata.yaml (hack/app-variants.sh) is
 # one image per variant. Its moving tags gain the variant suffix
 # (<version>-<variant>), its immutable tags do too (sha-<12>-<variant>), and the
-# plain names above belong to the variant marked default. The variant suffix is
-# the app's to name; for Deluge it is the libtorrent release.
+# plain names above belong to the variant marked default. Each variant also has
+# a rolling tag, like latest for that variant: the suffix itself, or the
+# variant's `rolling:` name. The variant suffix is the app's to name; for Deluge
+# it is the libtorrent release, so its rolling tags are lt2.1 and lt1.2.
 
 on:
   push:
@@ -199,7 +201,8 @@ jobs:
           # A plan entry is <tag to create>:<per-arch base tag>. An app with one
           # image maps its moving names and its immutable name onto <version>;
           # a variant app has one moving and one immutable name per variant, and
-          # its default variant also carries the plain names.
+          # its default variant also carries the plain names. Each variant's
+          # rolling name is a moving name too.
           if [[ $(jq length <<<"${VARIANTS}") -eq 0 ]]; then
             plan=()
             for name in "${VERSION}" "${minor}" latest; do
@@ -208,15 +211,15 @@ jobs:
             plan+=("${sha}:${VERSION}")
           else
             plan=()
-            while IFS=$'\t' read -r variant default; do
+            while IFS=$'\t' read -r variant default rolling; do
               base="${VERSION}-${variant}"
-              plan+=("${base}:${base}" "${sha}-${variant}:${base}")
+              plan+=("${base}:${base}" "${sha}-${variant}:${base}" "${rolling}:${base}")
               if [[ ${default} == 'true' ]]; then
                 for name in "${VERSION}" "${minor}" latest "${sha}"; do
                   plan+=("${name}:${base}")
                 done
               fi
-            done < <(jq -r '.[] | [.variant, (.default | tostring)] | @tsv' \
+            done < <(jq -r '.[] | [.variant, (.default | tostring), .rolling] | @tsv' \
               <<<"${VARIANTS}")
           fi
 

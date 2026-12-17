@@ -2,21 +2,24 @@
 # Renovate bumps (a custom manager in .github/renovate.json), and the value the
 # generic workflows hand to the image as APP_VERSION.
 name: deluge
-description: "The Deluge daemon and web UI in one image, with libtorrent compiled from source and mimalloc. Tags: latest, <version> and <minor> (libtorrent 2.1); <version>-lt2.1.x and <version>-lt1.2.x. Docs: github.com/swizzin/containers/tree/main/apps/deluge"
+description: "The Deluge daemon and web UI in one image, with libtorrent compiled from source and mimalloc. Tags: lt2.1 and lt1.2; latest is lt2.1. Docs: github.com/swizzin/containers/tree/main/apps/deluge"
 upstream: https://github.com/deluge-torrent/deluge
 version: "2.2.0"
 
 # Two libtorrent lines from one Dockerfile. The tag suffixes become the image
 # tags (<version>-lt2.1.3, <version>-lt1.2.20); the default entry is also the
-# plain <version>, <version minor> and latest tags. Each build refuses a source
+# plain <version>, <version minor> and latest tags, and `rolling` names the tag
+# that follows each line across releases. Each build refuses a source
 # archive whose sha256 is not the one beside its version, and refuses to import
 # a libtorrent whose version is not that ARG.
 variants:
   - tag: lt2.1.3
     default: true
+    rolling: lt2.1
     build_args: "LIBTORRENT_VERSION=2.1.3 LIBTORRENT_SHA256=de05681acc564651211b4351af7d633a7a225587f0604611d657729dec299ae6"
   # libtorrent 1.2 still calls the Asio functions Boost 1.87 removed
   # (address_v4::to_ulong, the two-argument broadcast), so this line stays on
   # Boost 1.86; the Dockerfile's default Boost is the 2.1 line's and rolls.
   - tag: lt1.2.20
+    rolling: lt1.2
     build_args: "LIBTORRENT_VERSION=1.2.20 LIBTORRENT_SHA256=ccbf8e8c21dc81635de95166b498922b4725f9725a23b2cfe2a6b2fead6fb9fc BOOST_VERSION=1.86.0 BOOST_SHA256=2128a4c96862b5c0970c1e34d76b1d57e4a1016b80df85ad39667f30b1deba26"
