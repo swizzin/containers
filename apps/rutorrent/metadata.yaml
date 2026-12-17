@@ -2,7 +2,7 @@
 # release, the one a custom manager in .github/renovate.json bumps and the value
 # the generic workflows pass to the image as APP_VERSION.
 name: rutorrent
-description: "ruTorrent with PHP-FPM and the tools its plugins use. Runs next to ghcr.io/swizzin/rtorrent and nginx; a compose file is in the docs. Tags: latest and <version> (slim), <version>-full (adds ffmpeg and sox). Docs: github.com/swizzin/containers/tree/main/apps/rutorrent"
+description: "ruTorrent with PHP-FPM and the tools its plugins use. Runs next to ghcr.io/swizzin/rtorrent and nginx; a compose file is in the docs. Tags: slim and full (adds ffmpeg and sox); latest is slim. Docs: github.com/swizzin/containers/tree/main/apps/rutorrent"
 upstream: https://github.com/Novik/ruTorrent
 version: "5.3.29"
 

@@ -75,7 +75,8 @@ for app in $("${repo_root}/hack/changed-apps.sh" "${before}" "${after}"); do
 
     printf '%s\n' "${variants}" | jq -Rn -c \
         '[inputs | split("\t")
-           | {variant: .[0], build_args: .[1], default: (.[2] == "1")}]' \
+           | {variant: .[0], build_args: .[1], default: (.[2] == "1"),
+              rolling: .[3]}]' \
         >"${apps}.variants"
     jq -cn --arg app "${app}" --arg version "${version}" \
         --arg description "${description}" --arg licenses "${licenses}" \

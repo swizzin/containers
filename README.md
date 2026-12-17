@@ -46,8 +46,8 @@ We try to produce optimized images where possible.
 ## Tags
 
 Every image has `latest`, a version tag and a minor tag. Images with variants
-(libtorrent line, profile, `slim`/`full`) add the variant to the tag; each
-image's docs list them. Each tag is multi-arch (amd64 and arm64) and kept up to date with weekly
+(libtorrent line, profile, `slim`/`full`) also have a tag per variant, like
+`lt2.1` or `full`; each image's docs list them. Each tag is multi-arch (amd64 and arm64) and kept up to date with weekly
 dependency bumps. Only the latest version of each tag receives weekly bumps.
 
 Tags move. If you need the image itself to stay the same, pin the digest:

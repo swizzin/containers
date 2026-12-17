@@ -25,14 +25,17 @@ localhost. Put your own auth in front before you expose it.
 
 ## Tags
 
+`latest` is `slim`.
+
 | tag | what it is |
 |---|---|
-| `latest`, `<version>`, `<version>-slim` | the default |
-| `<version>-full` | adds `ffmpeg` and `sox`, for the screenshots and spectrogram plugins |
+| `slim` | ruTorrent and the tools its default plugins use |
+| `full` | adds `ffmpeg` and `sox`, for the screenshots and spectrogram plugins |
 
 Each of the above tags are multi-arch (amd64 and arm64) and kept up to date
-with weekly dependency bumps. Only the latest version of each tag receives
-weekly bumps. Pin the digest if the image has to stay the same.
+with weekly dependency bumps. To stay on one release, use `<version>-slim` or
+`<version>-full`, or pin the digest. Only the latest version of each tag
+receives weekly bumps.
 
 ruTorrent and rTorrent are bumped together and tested as a pair, so update
 the rtorrent image at the same time.

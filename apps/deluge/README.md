@@ -51,17 +51,18 @@ folder to `/data/downloads` and the incoming port to `51413`.
 
 ## Tags
 
+`latest` is libtorrent 2.1.
+
 | tag | libtorrent |
 |---|---|
-| `latest`, `<version>`, `<minor>` | 2.1, the default |
-| `<version>-lt2.1.x` | 2.1 |
-| `<version>-lt1.2.x` | 1.2 |
-
-`x` is libtorrent's patch version, shown in the badge above.
+| `lt2.1` | 2.1 |
+| `lt1.2` | 1.2 |
 
 Each of the above tags are multi-arch (amd64 and arm64) and kept up to date
-with weekly dependency bumps. Only the latest version of each tag receives
-weekly bumps. Pin the digest if the image has to stay the same.
+with weekly dependency bumps. To stay on one release, use
+`<version>-lt2.1.x` or `<version>-lt1.2.x`, where `x` is libtorrent's patch
+version from the badge above, or pin the digest. Only the latest version of
+each tag receives weekly bumps.
 
 Use 2.1 unless you need 1.2. Deluge's alert thread can crash on libtorrent 1.2
 under load ([deluge#4004](https://github.com/deluge-torrent/deluge/issues/4004)).

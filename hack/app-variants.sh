@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Print an app's image variants, one per line, tab-separated:
 #
-#   <tag suffix>	<docker build args>	<1 if the default variant>
+#   <tag suffix>	<docker build args>	<1 if the default variant>	<rolling tag>
 #
 #   hack/app-variants.sh <app>
 #
@@ -12,8 +12,11 @@
 #     - tag: lt2.1.3
 #       default: true
 #       build_args: "LIBTORRENT_VERSION=2.1.3 LIBTORRENT_SHA256=..."
+#       rolling: lt2.1
 #
-# The tag suffix names the image tags; the build args are handed to docker build
+# The tag suffix names the image tags. The rolling tag follows the variant's
+# newest build across releases; it is the tag suffix unless `rolling:` names
+# one, which an app sets when its suffix carries a version that moves. the build args are handed to docker build
 # as --build-arg, one per whitespace-separated word, so an app can vary any pin
 # it builds from. hack/app-matrix.sh turns this into the CI matrix.
 
@@ -46,7 +49,8 @@ def emit(entry):
         sys.exit(f'app-variants: a variant in {sys.argv[1]} has no tag')
     args = entry.get('build_args', '')
     default = '1' if entry.get('default', '').lower() == 'true' else '0'
-    print(f'{tag}\t{args}\t{default}')
+    rolling = entry.get('rolling', '') or tag
+    print(f'{tag}\t{args}\t{default}\t{rolling}')
 
 
 for line in open(sys.argv[1], encoding='utf8'):
