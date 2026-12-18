@@ -39,10 +39,10 @@ shell history and tool config between sessions.
 ### Tools
 
 - **Torrents:** `mkbrr`, `rtcontrol`, `rtxmlrpc` and the other pyrosimple
-  tools, `par2`, `unrar`
+  tools, `par2`
 - **Media:** `mediainfo`, `ffmpeg`, `ffprobe`, mkvtoolnix, `sox`, `flac`,
   `magick`
-- **Archives:** `7z`, `unzip`, `zstd`, `xz`
+- **Archives:** `7z`, `unrar`, `unzip`, `zstd`, `xz`
 - **Transfer:** `rclone`, `rsync`, `lftp`, `aria2c`, `curl`, `wget`, `ssh`,
   `scp`, `sftp`
 - **Inspecting:** `jq`, `yq`, `sqlite3`, `ncdu`, `htop`, `btop`, `tree`, `fd`,

@@ -62,13 +62,12 @@ Alpine packages, unless the line says otherwise:
 - **Torrents** — `mkbrr` (the release's static Go binary), `rtcontrol`,
   `rtxmlrpc`, `mktor`, `chtor`, `lstor` and `pyroadmin` from pyrosimple
   (PyPI, in a venv under `/opt/pyrosimple`), `par2` (par2cmdline-turbo,
-  built from its release source: Alpine's `par2cmdline` is single-threaded),
-  `unrar` (`ghcr.io/linuxserver/unrar`, the same digest as the qBittorrent
-  image's)
+  built from its release source: Alpine's `par2cmdline` is single-threaded)
 - **Media** — `mediainfo`, `ffmpeg`, `ffprobe`, `mkvmerge`, `mkvextract`,
   `mkvinfo`, `mkvpropedit` (mkvtoolnix), `sox`, `flac`, `metaflac`, `magick`
   (ImageMagick)
-- **Archives** — `7z`, `unzip`, `zstd`, `xz`, and the `par2` above
+- **Archives** — `7z`, `unrar` (`ghcr.io/linuxserver/unrar`, the same digest as
+  the qBittorrent image's), `unzip`, `zstd`, `xz`, and the `par2` above
 - **Transfer** — `rclone`, `rsync`, `lftp`, `aria2c`, `curl`, `wget`, `ssh`,
   `scp`, `sftp`, `ssh-keygen`
 - **Inspect** — `jq`, `yq`, `sqlite3`, `ncdu`, `htop`, `btop`, `tree`, `fd`,
