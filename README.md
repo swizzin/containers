@@ -135,6 +135,5 @@ covers the layout, the workflows and how pins move.
 ## Licence
 
 The Dockerfiles, scripts, workflows and patches here are Apache-2.0. The
-images are not: each one carries its app's licence (qBittorrent and
-Calibre-Web are GPL-3.0-or-later). Each image's docs say what it
-redistributes.
+images are not: each one carries its app's licence. Each image's docs list
+its licences and what it redistributes.

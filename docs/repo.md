@@ -29,8 +29,8 @@ those build workflows into an issue.
 ## How a pin moves
 
 A version here is an `ARG` in a Dockerfile, a `version:` or a variant's
-`build_args` in an app's `metadata.yaml`, an image digest, or a libtorrent patch
-pair. [Renovate](https://github.com/renovatebot/renovate) opens the pull request
+`build_args` in an app's `metadata.yaml`, an image digest, or qBittorrent's
+libtorrent patch pair. [Renovate](https://github.com/renovatebot/renovate) opens the pull request
 for the version half; `.github/workflows/renovate-pins.yml` writes the rest on
 that branch. `hack/pins.sh --write` fetches every `ADD --checksum` URL a
 Dockerfile names and replaces the sha256 beside it with the file's own —
@@ -46,9 +46,12 @@ This is a rolling repository: a bump merges itself once its checks are green,
 majors included, and a bump whose build fails stays red and open, which is the
 whole gate. The checks are qBittorrent's baseline amd64 leg per libtorrent line,
 a simple app's two architectures and `test.sh`, and the linters on every pull
-request. Two `allowedVersions` rules stay, and they mark an image's identity
+request. Three `allowedVersions` rules stay. Two mark an image's identity
 rather than hold a version back: each libtorrent line inside its own
-major.minor, and OpenSSL on 3.5, the LTS line both lines are built against.
+major.minor (qBittorrent and Deluge build against both lines), and OpenSSL on
+3.5, the LTS line the torrent clients are built against. The third keeps
+Python, the base of the Deluge and Calibre-Web images, on 3.12. A new Python
+minor is a new ABI for every compiled wheel, so it moves by hand.
 `unrar` is the one pin whose own tag says nothing about its contents —
 linuxserver builds whatever RARLAB last published, betas included — so
 `pull-request.yml`'s "unrar is a RARLAB release" job reads RARLAB's release list
