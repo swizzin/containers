@@ -11,7 +11,7 @@ docker run -d \
   --user 65534:65534 \
   -v /srv/jfa-go:/config \
   -p 8056:8056 \
-  ghcr.io/swizzin/jfa-go:0.6.0
+  ghcr.io/swizzin/jfa-go:<version>
 ```
 
 | item | value |
@@ -24,7 +24,7 @@ docker run -d \
 | health URL | `GET /` → `200` |
 | entrypoint | `/opt/jfa-go/jfa-go`, default args `-data /config` |
 
-`-data` is the one directory the app writes (`args.go:21-27` at v0.6.0); with
+`-data` is the one directory the app writes (`args.go:21-27`); with
 `-config` unset, `config.ini` is the one file in it, and every other store the
 `[files]` section names is given a path under it (`config.go:174-181`). The
 badger database is `<data>/db` (`main.go:316-318`) and backups go to
