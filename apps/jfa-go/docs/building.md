@@ -4,7 +4,7 @@
 
 | pin | where | who bumps it |
 |---|---|---|
-| jfa-go 0.6.0 | the tarball URL and `JFA_SHA256` | Renovate moves `metadata.yaml`; the checksum is replaced by hand |
+| jfa-go | the tarball URL and `JFA_SHA256` | Renovate moves `metadata.yaml`; the checksum is replaced by hand |
 | Go base | `GO_IMAGE` by digest | Renovate |
 | distroless runtime | `RUNTIME_IMAGE` by digest | Renovate |
 | npm packages | `package-lock.json` in the release | the release itself; resolved at build time |
@@ -13,8 +13,8 @@ The version the generic workflows build is `metadata.yaml`'s; the image has no
 default, so a hand build passes it:
 
 ```sh
-docker build --build-arg APP_VERSION=0.6.0 -t jfa-go:0.6.0 apps/jfa-go
-apps/jfa-go/test.sh jfa-go:0.6.0
+docker build --build-arg APP_VERSION=<version> -t jfa-go:<version> apps/jfa-go
+apps/jfa-go/test.sh jfa-go:<version>
 ```
 
 `test.sh` starts the image as uid 12345 with a read-only root, tmpfs `/tmp` and
