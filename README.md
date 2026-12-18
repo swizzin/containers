@@ -4,8 +4,9 @@
 
 _Optimized seedbox images, built from source_
 
-[![apps](https://img.shields.io/github/actions/workflow/status/swizzin/containers/apps.yml?branch=main&label=apps)](https://github.com/swizzin/containers/actions/workflows/apps.yml)
-[![qbittorrent](https://img.shields.io/github/actions/workflow/status/swizzin/containers/qbittorrent-build.yml?branch=main&label=qbittorrent)](https://github.com/swizzin/containers/actions/workflows/qbittorrent-build.yml)
+[![ci failing](https://img.shields.io/github/issues-search/swizzin/containers?query=is%3Aopen%20label%3Aci-failing&label=ci%20failing)](https://github.com/swizzin/containers/issues?q=is%3Aopen+label%3Aci-failing)
+[![license](https://img.shields.io/github/license/swizzin/containers)](https://github.com/swizzin/containers/blob/main/LICENSE)
+[![renovate](https://img.shields.io/badge/renovate-enabled-brightgreen?logo=renovatebot)](https://github.com/renovatebot/renovate)
 
 </div>
 
