@@ -1,13 +1,16 @@
 # Third-party and licences
 
+The exact pins are in the Dockerfile and in the build script it pins;
+`/app/BUILD-INFO` records what a build used.
+
 | component | licence | where it comes from |
 |---|---|---|
-| qBittorrent | GPL-3.0-or-later as a binary (GPL-2.0-or-later source) | the `release-5.3.1` tag |
-| libtorrent | BSD-3-Clause | the `v1.2.20` or `v2.1.3` tag |
-| OpenSSL | Apache-2.0 | `openssl-3.5.9` |
+| qBittorrent | GPL-3.0-or-later as a binary (GPL-2.0-or-later source) | the pinned release tag |
+| libtorrent | BSD-3-Clause | the pinned tag for the image's line |
+| OpenSSL | Apache-2.0 | the pinned OpenSSL tag |
 | Boost | BSL-1.0 | the pinned Boost tags |
 | Qt | LGPL-3.0 / GPL | the pinned build script |
-| mimalloc | MIT | `v3.7.1` |
+| mimalloc | MIT | its pinned tag |
 | unrar | RARLAB freeware (`LicenseRef-UnRAR`) | `ghcr.io/linuxserver/unrar` |
 | Alpine packages | each package's own | the pinned Alpine branch |
 
@@ -22,7 +25,7 @@ qBittorrent, which a copyleft one could not.
 org.opencontainers.image.licenses="Apache-2.0 AND GPL-3.0-or-later"
 ```
 
-qBittorrent's `COPYING`, at the `release-5.3.1` tag this image is built from,
+qBittorrent's `COPYING`, at the release tag this image is built from,
 is explicit about the difference:
 
 > The qBittorrent source code is licensed under the GNU General Public License,
@@ -37,10 +40,10 @@ an OpenSSL linking exception, which is what makes linking a statically built
 OpenSSL possible at all. libtorrent is BSD-3-Clause, and Qt, OpenSSL, Boost and
 zlib are under their own licences.
 
-**Corresponding source**: the upstream release tags — qBittorrent
-`release-5.3.1`, libtorrent `v1.2.20` or `v2.1.3` (the line the image was
-built on), OpenSSL `openssl-3.5.9` (`OPENSSL_TAG`) and the versions of the rest
-that the pinned build script selects — plus that line's directory under
+**Corresponding source**: the upstream release tags — qBittorrent's release
+tag, libtorrent's 1.2 or 2.1 tag (the line the image was built on), OpenSSL's
+3.5 tag (`OPENSSL_TAG`) and the versions of the rest that the pinned build
+script selects — plus that line's directory under
 `apps/qbittorrent/patches/libtorrent/` from this repository. Every pin, and the sha256 of the
 build script and of the patch the image was built with, is recorded in
 `/app/BUILD-INFO` inside the image, so the source can be rebuilt exactly rather

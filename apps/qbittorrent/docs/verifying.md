@@ -5,8 +5,8 @@ What every build is checked for, how to verify a published image, and what CI ru
 ## Verification
 
 ```sh
-apps/qbittorrent/hack/verify-binary.sh qbittorrent:5.3.1-lt1.2
-apps/qbittorrent/hack/smoke.sh        qbittorrent:5.3.1-lt1.2
+apps/qbittorrent/hack/verify-binary.sh qbittorrent:<version>-lt1.2
+apps/qbittorrent/hack/smoke.sh        qbittorrent:<version>-lt1.2
 ```
 
 `verify-binary.sh` inspects the stripped binary: qBittorrent and libtorrent
@@ -75,7 +75,7 @@ naming the same bytes.
 `main` and on `workflow_dispatch`, and pushes to `ghcr.io/swizzin/qbittorrent`
 only from `main`. It is triggered only by changes under `apps/qbittorrent/` and
 by those two workflow files, so another app's release never rebuilds this one.
-It runs eight variants: four on libtorrent 1.2.20 and four on 2.1.3, each leg
+It runs eight variants: four on libtorrent 1.2 and four on 2.1, each leg
 handed to `.github/workflows/qbittorrent-image.yml`, the reusable workflow that
 builds, verifies, smoke tests and — on `main` — pushes and signs one variant.
 Every leg runs on a GitHub-hosted runner and they all run in parallel, so a push
@@ -87,8 +87,8 @@ Where a variant runs follows from its CPU target:
 
 | legs | runner | why |
 |---|---|---|
-| `lt<lt>-amd64`, `lt<lt>-10g-amd64` (`x86-64-v2`) | `ubuntu-24.04` | the baseline ISA: builds and runs on any x86-64 host |
-| `lt<lt>-arm64`, `lt<lt>-10g-arm64` (`armv8-a`) | `ubuntu-24.04-arm` | native arm64: the runtime image and the smoke test are arm64 code, so nothing is emulated |
+| `lt<lt>-amd64`, `lt<lt>-10g-amd64` (`x86-64-v2`) | a GitHub-hosted amd64 runner | the baseline ISA: builds and runs on any x86-64 host |
+| `lt<lt>-arm64`, `lt<lt>-10g-arm64` (`armv8-a`) | a GitHub-hosted arm64 runner | native arm64: the runtime image and the smoke test are arm64 code, so nothing is emulated |
 
 Both lines have the same four legs: the default profile and the `10g` profile,
 each on amd64 and arm64. Every leg links mimalloc, default profile and 10g

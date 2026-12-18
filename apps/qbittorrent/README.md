@@ -24,10 +24,10 @@ docker pull ghcr.io/swizzin/qbittorrent:latest
 
 Each of the above tags are multi-arch (amd64 and arm64) and kept up to date
 with weekly dependency bumps. To stay on one release, use `<version>-<variant>`
-(`5.3.1-lt2.1-10g`) or pin the digest. Only the latest version of each tag
+(`<version>-lt2.1-10g`) or pin the digest. Only the latest version of each tag
 receives weekly bumps.
 
-There are also `<minor>-<variant>` tags (`5.3-lt2.1`) and immutable
+There are also `<minor>-<variant>` tags (`<minor>-lt2.1`) and immutable
 `sha-<commit>-<variant>` tags. See [the tag details](docs/tags.md) for how
 each one moves.
 
@@ -127,4 +127,3 @@ Images from before the repository moved use a different identity; see
 This repository is Apache-2.0. The image contains qBittorrent's binary, so the
 image is `Apache-2.0 AND GPL-3.0-or-later`. If you redistribute it, keep the
 notice and be able to point at the source. [Details](docs/licences.md).
-
