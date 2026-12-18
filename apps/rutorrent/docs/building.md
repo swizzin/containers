@@ -21,10 +21,10 @@ cannot be checksummed, and Renovate cannot compute a sha256.
 ## Building and testing
 
 ```sh
-docker build --build-arg APP_VERSION=5.3.28 -t rutorrent:slim apps/rutorrent
+docker build --build-arg APP_VERSION=<version> -t rutorrent:slim apps/rutorrent
 apps/rutorrent/test.sh rutorrent:slim
 
-docker build --build-arg APP_VERSION=5.3.28 --build-arg IMAGE_VARIANT=full \
+docker build --build-arg APP_VERSION=<version> --build-arg IMAGE_VARIANT=full \
   -t rutorrent:full apps/rutorrent
 apps/rutorrent/test.sh rutorrent:full
 ```

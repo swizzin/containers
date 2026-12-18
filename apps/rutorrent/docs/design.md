@@ -158,12 +158,12 @@ system and no root at runtime.
 
 ## The programs the plugins call
 
-`php` (the same 8.4 as FPM) is the important one: in the daemon's container the
+`php` (the same PHP as FPM) is the important one: in the daemon's container the
 rtorrent-side plugins run it on this tree. Here, the create plugin's action and
 its task run `mkbrr` (the default torrent builder), with `mktorrent` as the
 documented fallback; both are set in `plugins/create/conf.local.php`. Also
 installed: `curl`, `gzip`, `pgrep`, `mediainfo`, `unzip`, `7zip` and RARLAB's
-`unrar` 7.23 (from `ghcr.io/linuxserver/unrar`, the same digest qBittorrent
+`unrar` (from `ghcr.io/linuxserver/unrar`, the same digest qBittorrent
 uses). The `-full` variant adds `ffmpeg` (screenshots) and `sox` (spectrogram);
 the slim one leaves both out, and those two plugins are off by default.
 
@@ -180,7 +180,7 @@ DumpTorrent is not shipped: its `v1.7.0` tag carries no `LICENSE` file, so the
 image does not redistribute it, and the `dump` plugin stays off. The `unpack`
 plugin is off by default but complete: `unzip` handles zip and RARLAB's `unrar`
 handles rar (`plugins/unpack/conf.local.php` names it). `7zip` is in the image
-but the 5.3.28 `unpack` plugin only calls `unzip` and `unrar`, so 7z archives
+but the `unpack` plugin only calls `unzip` and `unrar`, so 7z archives
 are not unpacked by any bundled plugin.
 
 The one third-party plugin is `fixdate` (MIT), shipped off; it restores the
@@ -225,10 +225,11 @@ loads a method-remap table per rTorrent release: pre-0.9.0, 0.9.4, 0.10.2,
 0.16 renames RPC commands every few releases, and a name this ruTorrent does
 not remap is a `Method '...' not defined` fault that blanks the settings panel.
 
-The pinned 5.3.28 is the release that knows the pinned 0.16.29: its remap
+The pinned ruTorrent release knows the pinned rTorrent release: its remap
 tables cover 0.16.16 and 0.16.18, it probes `system.sockets.available_alloc`
-(0.16.21) only when the version has it, and its source names 0.16.29's
-`*_edited` load commands. An older 5.x release does not know the 0.16.18 port
-rename and is not a substitute, which is why the two versions are grouped in
-one Renovate pull request and the image's `test.sh` is the compatibility gate.
+(0.16.21) only when the version has it, and its source names the pinned
+release's `*_edited` load commands. An older ruTorrent release does not know the
+0.16.18 port rename and is not a substitute, which is why the two versions are
+grouped in one Renovate pull request and the image's `test.sh` is the
+compatibility gate.
 rTorrent is never launched with `-D` (see the rtorrent image's [design notes](../../rtorrent/docs/design.md#016s-rpc-renames)).
