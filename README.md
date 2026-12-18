@@ -55,8 +55,8 @@ Tags move. If you need the image itself to stay the same, pin the digest:
 | image | stays the same? |
 |---|---|
 | `ghcr.io/swizzin/qbittorrent:lt2.1` | no |
-| `ghcr.io/swizzin/qbittorrent:5.3.1-lt2.1` | no |
-| `ghcr.io/swizzin/qbittorrent:5.3.1-lt2.1@sha256:…` | yes |
+| `ghcr.io/swizzin/qbittorrent:<version>-lt2.1` | no |
+| `ghcr.io/swizzin/qbittorrent:<version>-lt2.1@sha256:…` | yes |
 | `ghcr.io/swizzin/qbittorrent:sha-<commit>-lt2.1` | yes |
 
 [Renovate](https://github.com/renovatebot/renovate) can keep a digest pin up
