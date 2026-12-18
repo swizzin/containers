@@ -17,8 +17,8 @@ pass it as `APP_VERSION`. The Dockerfile does not default it, so a hand build
 passes it too:
 
 ```sh
-docker build --build-arg APP_VERSION=1.0.0 -t toolbox:1.0.0 apps/toolbox
-apps/toolbox/test.sh toolbox:1.0.0
+docker build --build-arg APP_VERSION=<version> -t toolbox:<version> apps/toolbox
+apps/toolbox/test.sh toolbox:<version>
 ```
 
 `test.sh` starts the image as uid 12345 with a read-only root, tmpfs `/tmp`, an
