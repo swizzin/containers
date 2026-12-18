@@ -9,7 +9,7 @@ docker run --rm -it \
   --read-only --tmpfs /tmp \
   --user 1000:1000 \
   -v /srv/seedbox:/data \
-  ghcr.io/swizzin/toolbox:1.0.0
+  ghcr.io/swizzin/toolbox:<version>
 ```
 
 | item | value |
@@ -41,7 +41,7 @@ session on a box whose chart sets it needs no setup:
 ```sh
 docker run --rm -it --read-only --tmpfs /tmp \
   -e RTORRENT_RPC_URL=http://rtorrent:8000/RPC2 \
-  ghcr.io/swizzin/toolbox:1.0.0 rtcontrol -o name list
+  ghcr.io/swizzin/toolbox:<version> rtcontrol -o name list
 ```
 
 The chart sets that variable to the rTorrent container's `/RPC2` path. The URL
@@ -59,15 +59,15 @@ deploying tool mounts an empty directory there.
 
 Alpine packages, unless the line says otherwise:
 
-- **Torrents** — `mkbrr` 1.30.0 (the release's static Go binary), `rtcontrol`,
-  `rtxmlrpc`, `mktor`, `chtor`, `lstor` and `pyroadmin` from pyrosimple 2.14.2
-  (PyPI, in a venv under `/opt/pyrosimple`), `par2` 1.5.0 (par2cmdline-turbo,
+- **Torrents** — `mkbrr` (the release's static Go binary), `rtcontrol`,
+  `rtxmlrpc`, `mktor`, `chtor`, `lstor` and `pyroadmin` from pyrosimple
+  (PyPI, in a venv under `/opt/pyrosimple`), `par2` (par2cmdline-turbo,
   built from its release source: Alpine's `par2cmdline` is single-threaded),
-  `unrar` 7.23 (`ghcr.io/linuxserver/unrar`, the same digest as the qBittorrent
+  `unrar` (`ghcr.io/linuxserver/unrar`, the same digest as the qBittorrent
   image's)
 - **Media** — `mediainfo`, `ffmpeg`, `ffprobe`, `mkvmerge`, `mkvextract`,
   `mkvinfo`, `mkvpropedit` (mkvtoolnix), `sox`, `flac`, `metaflac`, `magick`
-  (ImageMagick 7)
+  (ImageMagick)
 - **Archives** — `7z`, `unzip`, `zstd`, `xz`, and the `par2` above
 - **Transfer** — `rclone`, `rsync`, `lftp`, `aria2c`, `curl`, `wget`, `ssh`,
   `scp`, `sftp`, `ssh-keygen`
