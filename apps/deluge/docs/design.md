@@ -21,7 +21,7 @@ daemon; the chart's second container names the web entry point itself.
 | config | `/config` (`auth`, `core.conf`, `web.conf`, `hostlist.conf`, `session-settings.json`, `ssl/`, `state/`, `torrentfiles/`, `plugins/` and libtorrent's `*.state`) |
 | `HOME` | `/config` |
 | temp files | `/tmp` (`PYTHON_EGG_CACHE=/tmp/python-eggs`) |
-| allocator | `LD_PRELOAD=/usr/local/lib/libmimalloc.so` (mimalloc 3.7.1) |
+| allocator | `LD_PRELOAD=/usr/local/lib/libmimalloc.so` (mimalloc) |
 | daemon RPC | `127.0.0.1:58846`, TLS, and only local clients while `allow_remote` is false |
 | web UI | `0.0.0.0:8112`, or `interface`/`port` in `web.conf` |
 | JSON API | `POST /json` on the web port |
@@ -65,11 +65,11 @@ app does not serve.
 
 ### What is in the image
 
-- Deluge 2.2.0, the daemon and the web UI.
-- libtorrent 2.1.3 or 1.2.20 and Boost.Python 1.92.0 (1.86.0 with libtorrent 1.2), both linked statically into
+- Deluge, the daemon and the web UI.
+- libtorrent 2.1 or 1.2 and Boost.Python, both linked statically into
   the one extension module.
-- mimalloc 3.7.1, preloaded.
-- `unrar` 7.23 (from `ghcr.io/linuxserver/unrar`, Alpine build).
+- mimalloc, preloaded.
+- `unrar` (from `ghcr.io/linuxserver/unrar`, Alpine build).
 
 Deluge's `Extractor` plugin finds its tools on `PATH`
 (`deluge/plugins/Extractor/deluge_extractor/core.py:61`): `.rar` is
@@ -142,7 +142,7 @@ the username is not used for the web session. The same password gates every
 
 ### Web login off behind the box login
 
-The image carries one patch to Deluge 2.2.0,
+The image carries one patch to Deluge,
 [`patches/web-auth-bypass.patch`](../patches/web-auth-bypass.patch). It adds a
 `web.conf` key, `auth_bypass_subnets`, a list of CIDRs whose default `[]` is
 exactly upstream behaviour. A request whose client address is in one of them is
@@ -226,7 +226,7 @@ runner are removed.
 
 Both lines are compiled here rather than taken from a wheel because the wheels
 are not the build this image wants: the qBittorrent image's default variant is
-libtorrent 1.2.20, and 2.1 is what Deluge is tested against. The CMake build
+libtorrent 1.2, and 2.1 is what Deluge is tested against. The CMake build
 compiles the C++ core statically into the Python extension module
 (`-DBUILD_SHARED_LIBS=OFF`), Boost.Python is built as a static `-fPIC` library
 and linked in, and the result is stripped. The runtime carries one
@@ -246,12 +246,12 @@ On the 2.1 line the build also asks CMake for ABI 1; [Pins to lift](building.md#
 The 1.2 line has no such switch.
 
 A compiled-defaults patch would be applied here, in this image's builder, the
-way `apps/qbittorrent/patches/libtorrent/1.2.20/` is applied to qBittorrent's
-build. This image has no profile axis and applies none.
+way the 1.2 line's patch pair under `apps/qbittorrent/patches/libtorrent/` is
+applied to qBittorrent's build. This image has no profile axis and applies none.
 
 ### Why mimalloc
 
-Both entry points run their whole Python process on mimalloc 3.7.1
+Both entry points run their whole Python process on mimalloc
 (`LD_PRELOAD=/usr/local/lib/libmimalloc.so`): Python's own objects and every
 libtorrent worker thread allocate through it. On musl, glibc's malloc and
 arenas are not the allocator libtorrent's threading was tuned against, and the
