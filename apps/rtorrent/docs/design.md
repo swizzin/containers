@@ -12,7 +12,7 @@ docker run -d --name rtorrent \
   -v /srv/rtorrent/run-rtorrent:/run/rtorrent \
   -v /srv/rutorrent:/srv/rutorrent:ro \
   -p 51413:51413/tcp -p 51413:51413/udp \
-  ghcr.io/swizzin/rtorrent:0.16.29
+  ghcr.io/swizzin/rtorrent:<version>
 ```
 
 | item | value |
@@ -104,7 +104,7 @@ The web tier's tools are not here, but ruTorrent's rtorrent-side plugins make
 rTorrent run `php` on ruTorrent's own scripts (autotools' label/move/check,
 ratio's update, scheduler's update, retrackers' update, `_task`'s notify). A
 second PHP of another version in the rtorrent container would be a second PHP
-for the same files, so this image carries Alpine's PHP 8.4 CLI with the
+for the same files, so this image carries Alpine's PHP CLI with the
 extensions those scripts load: `mbstring` for UTF-8 handling, and `posix` for
 the task runner's fallback. The scripts themselves are in the web image's tree,
 which the chart mounts at `/srv/rutorrent` in both containers.
@@ -114,12 +114,12 @@ which the chart mounts at `/srv/rutorrent` in both containers.
 rakshasa's libtorrent 0.16 has no c-ares configure option; it carries UDNS
 (`src/net/udns`, built in unconditionally at this tag) for DHT and UDP-tracker
 resolution. HTTP tracker announces go through libcurl, so the image builds
-libcurl against c-ares (`--enable-ares`, c-ares 1.34.9). Both DNS paths are
+libcurl against c-ares (`--enable-ares`). Both DNS paths are
 therefore asynchronous, and HTTP/2, brotli and zstd stay on.
 
 ### Allocator
 
-rTorrent links **mimalloc v3.7.1** as an object file, built with the daemon's
+rTorrent links **mimalloc** as an object file, built with the daemon's
 `-O2 -flto` flags and placed first on its link line, so the executable's
 `malloc` is mimalloc for the whole process, libtorrent's allocations included
 (`MI_BUILD_OBJECT=ON`, `MI_OVERRIDE=ON`, `MI_LIBC_MUSL=ON`, `MI_SECURE=OFF`,
@@ -169,7 +169,7 @@ would need them, checked against the tag:
 From 0.15.1 on, swizzin builds the tags unpatched with tinyxml2 XML-RPC, and
 that is the shape this image follows. `--enable-aligned` was in swizzin's
 libtorrent configure for the 0.15/early 0.16 era; rakshasa removed the option
-during 0.16.x (it is absent at 0.16.29), so this build does not pass it.
+during 0.16.x (it is absent from the pinned release), so this build does not pass it.
 
 ### References
 

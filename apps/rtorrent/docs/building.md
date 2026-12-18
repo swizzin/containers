@@ -20,7 +20,7 @@ files until they are.
 ## Building and testing
 
 ```sh
-docker build --build-arg APP_VERSION=0.16.29 -t rtorrent apps/rtorrent
+docker build --build-arg APP_VERSION=<version> -t rtorrent apps/rtorrent
 apps/rtorrent/test.sh rtorrent
 ```
 
