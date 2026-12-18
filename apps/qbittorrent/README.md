@@ -128,7 +128,3 @@ This repository is Apache-2.0. The image contains qBittorrent's binary, so the
 image is `Apache-2.0 AND GPL-3.0-or-later`. If you redistribute it, keep the
 notice and be able to point at the source. [Details](docs/licences.md).
 
-## AI disclosure
-
-Built with substantial help from AI coding assistants. The maintainer directs
-the design, reviews the work, and is responsible for every commit.

@@ -97,9 +97,13 @@ through `PATH`.
 
 ### 7-Zip and RAR
 
-Alpine's `7zz` is built without the RAR codec, so `7z` reads 7z, zip and tar
-archives only; `unrar` is the RAR tool here. It lists and extracts every RAR
-version, which is what the image ships it for.
+Alpine's `7zz` is built without the RAR codec, so `7z` can't open RAR archives.
+`unrar` is the RAR tool here. It lists and extracts every RAR version.
+
+`rar`, which creates RAR archives, isn't included. It is RARLAB's paid archiver,
+a time-limited trial without a licence, while `unrar` is free to use and
+redistribute. A seedbox extracts RAR archives far more often than it makes them,
+and `7z` (7z, zip and tar), `zstd` and `xz` cover making archives.
 
 ### par2's timestamps
 

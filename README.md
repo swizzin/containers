@@ -132,6 +132,11 @@ identity; see the [qBittorrent docs](https://github.com/swizzin/containers/blob/
 [How this repository works](https://github.com/swizzin/containers/blob/main/docs/repo.md)
 covers the layout, the workflows and how pins move.
 
+## AI disclosure
+
+Built with substantial help from AI coding assistants. The maintainer directs
+the design, reviews the work, and is responsible for every commit.
+
 ## Licence
 
 The Dockerfiles, scripts, workflows and patches here are Apache-2.0. The
