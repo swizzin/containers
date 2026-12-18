@@ -12,7 +12,7 @@ docker run -d \
   -v /srv/calibre-web:/config \
   -v /srv/calibre:/books:ro \
   -p 8083:8083 \
-  ghcr.io/swizzin/calibre-web:0.6.27
+  ghcr.io/swizzin/calibre-web:<version>
 ```
 
 | item | value |
@@ -62,7 +62,7 @@ Directory*.
 
 For a library that is new and empty, the image ships Calibre's own empty-library
 schema at `/usr/share/calibre-web/empty-library/metadata.db`. It is generated at
-build time from Calibre v9.20.0's `resources/metadata_sqlite.sql` (pinned by tag
+build time from Calibre's `resources/metadata_sqlite.sql` (pinned by tag
 and sha256 in the Dockerfile) with a generated library UUID; the script's own
 pragmas set the schema version and application id. The image's smoke test
 proves Calibre-Web accepts it. Copy it into the library directory once:
