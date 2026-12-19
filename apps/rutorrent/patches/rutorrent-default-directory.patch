@@ -1,0 +1,167 @@
+diff -ruN a/php/rtorrent.php b/php/rtorrent.php
+--- a/php/rtorrent.php	2026-12-14 04:54:08.000000000 -0700
++++ b/php/rtorrent.php	2026-12-19 00:54:04.399772074 -0700
+@@ -255,6 +255,8 @@
+             if (self::hasDirectory($directory) && !self::prepareDirectory($directory, $isNew, $pre)) {
+                 return(false);
+             }
++            $setDirectory = self::hasDirectory($directory)
++                && (!$isAddPath || !self::isDefaultDirectory($directory));
+             $comment = $torrent->comment();
+             if ($comment) {
+                 if (UTF::isInvalidUTF8($comment)) {
+@@ -277,7 +279,7 @@
+                 if (!is_null($filename) && (rTorrentSettings::get()->iVersion >= 0x805)) {
+                     $cmd->addParameter(getCmd("d.set_custom") . "=x-filename," . rawurlencode(FileUtil::getFileName($filename)));
+                 }
+-                if (self::hasDirectory($directory)) {
++                if ($setDirectory) {
+                     $cmd->addParameter(getCmd($isAddPath ? "d.set_directory=" : "d.set_directory_base=") . self::quoteCommandArg($directory));
+                 }
+                 if ($comment && (strlen($comment) > 0) && (strlen($comment) <= 4096)) {
+@@ -335,7 +337,9 @@
+                     if (!self::prepareDirectory($directory, true, $req)) {
+                         return(false);
+                     }
+-                    $cmd->addParameter(getCmd($isAddPath ? "d.set_directory=" : "d.set_directory_base=") . self::quoteCommandArg($directory));
++                    if (!$isAddPath || !self::isDefaultDirectory($directory)) {
++                        $cmd->addParameter(getCmd($isAddPath ? "d.set_directory=" : "d.set_directory_base=") . self::quoteCommandArg($directory));
++                    }
+                 }
+                 if ($label && (strlen($label) > 0)) {
+                     $label = rawurlencode($label);
+@@ -667,6 +671,46 @@
+         return($directory);
+     }
+ 
++    /**
++     * Whether $directory, with trailing slashes, "." and ".." folded, is the
++     * daemon's default download directory.
++     *
++     * rTorrent 0.16.30 refuses d.directory.set on that directory (and its
++     * parents) as a protected path, while a load without a directory command
++     * still lands in it through the daemon's own default.
++     */
++    public static function isDefaultDirectory($directory)
++    {
++        $default = rTorrentSettings::get()->directory;
++        if (!is_string($directory) || !is_string($default)
++            || ($directory === '') || ($default === '')) {
++            return(false);
++        }
++        return(FileUtil::fullpath($directory, $default) === FileUtil::fullpath($default));
++    }
++
++    /**
++     * Whether $directory is the daemon's default download directory or one of
++     * its parents. rTorrent 0.16.30 refuses d.directory.set on either.
++     */
++    public static function isProtectedDestination($directory)
++    {
++        $default = rTorrentSettings::get()->directory;
++        if (!is_string($directory) || !is_string($default)
++            || ($directory === '') || ($default === '')) {
++            return(false);
++        }
++        $dir = rtrim(FileUtil::fullpath($directory, $default), '/');
++        $def = rtrim(FileUtil::fullpath($default), '/');
++        if ($dir === '') {
++            $dir = '/';
++        }
++        if ($def === '') {
++            $def = '/';
++        }
++        return($def === $dir || strpos($def, $dir === '/' ? '/' : $dir . '/') === 0);
++    }
++
+     private static function normalizeNewDirectory(&$directory)
+     {
+         return rTorrentSettings::get()->correctDirectory($directory)
+diff -ruN a/plugins/datadir/action.php b/plugins/datadir/action.php
+--- a/plugins/datadir/action.php	2026-12-14 04:54:08.000000000 -0700
++++ b/plugins/datadir/action.php	2026-12-19 00:54:04.400529656 -0700
+@@ -85,30 +85,40 @@
+         //
+         // It is the same test the move applies, through the same function, so a
+         // name the move would have written is not refused here.
+-        $taken = $move_datafiles
+-            ? rtDataDirCollision($hash, $datadir, $move_addpath, $datadir_debug_enabled)
+-            : '';
+-        if ($taken != '') {
+-            Debug("refused, destination already exists: " . $taken);
+-            $errors[] = ['desc' => "theUILang.datadirSetDirFail", 'prm' => $taken];
++        //
++        // The daemon's default directory and its parents are refused here for
++        // the same reason when the move uses d.directory.set (add path):
++        // rtSetDataDir() would refuse it only after the move had started. A
++        // base-path move (no add path) uses d.directory_base.set, which works.
++        if ($move_addpath && rTorrent::isProtectedDestination($datadir)) {
++            Debug("refused, destination is the daemon's default directory or a parent: " . $datadir);
++            $errors[] = ['desc' => "theUILang.datadirSetDirFail", 'prm' => $datadir];
+         } else {
+-            $res = rtExec(
+-                "execute",
+-                [ "sh",
+-                    "-c",
+-                    rtSetDirCommand(
+-                        $php,
+-                        $script_dir . "setdir.php",
+-                        $hash,
+-                        $datadir,
+-                        $move_addpath,
+-                        $move_datafiles,
+-                        $move_fastresume,
+-                        User::getUser(),
+-                    ),
+-                ],
+-                $datadir_debug_enabled,
+-            );
++            $taken = $move_datafiles
++                ? rtDataDirCollision($hash, $datadir, $move_addpath, $datadir_debug_enabled)
++                : '';
++            if ($taken != '') {
++                Debug("refused, destination already exists: " . $taken);
++                $errors[] = ['desc' => "theUILang.datadirSetDirFail", 'prm' => $taken];
++            } else {
++                $res = rtExec(
++                    "execute",
++                    [ "sh",
++                        "-c",
++                        rtSetDirCommand(
++                            $php,
++                            $script_dir . "setdir.php",
++                            $hash,
++                            $datadir,
++                            $move_addpath,
++                            $move_datafiles,
++                            $move_fastresume,
++                            User::getUser(),
++                        ),
++                    ],
++                    $datadir_debug_enabled,
++                );
++            }
+         }
+     }
+ 
+diff -ruN a/plugins/datadir/util_setdir.php b/plugins/datadir/util_setdir.php
+--- a/plugins/datadir/util_setdir.php	2026-12-14 04:54:08.000000000 -0700
++++ b/plugins/datadir/util_setdir.php	2026-12-19 00:54:04.400226555 -0700
+@@ -162,6 +162,17 @@
+     } else {
+         $dest_path = rtAddTailSlash($dest_path);
+     }
++    // rTorrent 0.16.30 refuses d.directory.set on its default directory and
++    // its parents as protected paths. Only an add-path move sends that setter
++    // (the base-path move uses d.directory_base.set, which still works). Check
++    // before stopping, closing or moving anything: the setter would fault
++    // later and leave the files moved on the old path.
++    if ($is_ok && $add_path && rTorrent::isProtectedDestination($dest_path)) {
++        if ($dbg) {
++            rtDbg(__FUNCTION__, "refused, destination is the daemon's default directory or a parent");
++        }
++        return(false);
++    }
+ 
+     // Check if torrent is open or active
+     if ($is_ok) {

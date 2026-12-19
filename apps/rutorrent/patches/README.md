@@ -1,7 +1,7 @@
 # Patches
 
 Applied in the image build (`Dockerfile`, the `rutorrent` stage) to ruTorrent
-5.3.28. They are patches, not a patched copy of the tree, so a ruTorrent bump
+5.3.29. They are patches, not a patched copy of the tree, so a ruTorrent bump
 shows what may need re-reading.
 
 | patch | what it does | why | upstream |
@@ -9,6 +9,7 @@ shows what may need re-reading.
 | `rutorrent-geoip-country.patch` | `plugins/geoip/lookup.php` falls back from `->city()` to `->country()` and takes a city name only when the record has one. | The image ships DB-IP Lite **Country** (8 MB against City's 122 MB); the bundled reader refuses `city()` on a Country database. | Deployment-specific. A database-type setting would be the upstreamable form. |
 | `rutorrent-create-mkbrr.patch` | Adds `plugins/create/mkbrr.sh` with mktorrent's argument contract, the piece-size-exponent line in `action.php`, the `plugin.info` entry and the `conf.php` comment. | mkbrr is the image's default torrent builder; ruTorrent has no mkbrr backend. | PR candidate, see below. |
 | `rutorrent-task-run-as-web.patch` | `rTask::start()` always sets `FLG_RUN_AS_WEB`; the task's command then runs in the php-fpm container instead of through rTorrent's `execute`. | The task tools (mkbrr, mediainfo, ffmpeg, sox, unrar) are in the web image, not the rtorrent image. `kill()` and `check()` already take the flag from the task directory, so both work for a web task. | PR candidate as an option (for example `$runTasksAsWeb`), not as a hard change. |
+| `rutorrent-default-directory.patch` | `php/rtorrent.php` drops `d.set_directory` for an add or magnet aimed at the daemon's default directory (normalised), and `plugins/datadir/` refuses an add-path move whose destination is that directory or a parent before moving or removing anything (`d.directory_base.set` moves still work). | rTorrent 0.16.30 refuses `d.directory.set` on `directory.default` and its parents as protected paths. An add still reports success while the torrent stays inactive, and a datadir move leaves the files moved while rTorrent keeps the old path. | PR candidate. |
 
 ## mkbrr PR candidate
 
