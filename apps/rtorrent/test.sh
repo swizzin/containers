@@ -4,20 +4,25 @@
 #   apps/rtorrent/test.sh <image>
 #
 # Runs the image as an arbitrary non-root uid with a read-only root filesystem,
-# an empty /config and an empty socket directory, then checks that rTorrent
-# answers system.client_version over its SCGI socket, that mimalloc is the live
+# a fresh /config and an empty socket directory, then checks that rTorrent
+# answers system.client_version over its SCGI socket, loads and completes
+# torrents at the default and a child directory, that mimalloc is the live
 # allocator, that PHP's CLI runs, and that every process runs as the given uid.
 # Prints PASS at the end.
 
 set -euo pipefail
 
 app_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-rtorrent_version=$(sed -n 's/^ARG RTORRENT_VERSION=//p' "${app_dir}/Dockerfile" | head -n 1)
 
 image="${1:-}"
 if [[ -z ${image} ]]; then
     printf 'usage: %s <image>\n' "${0##*/}" >&2
     exit 2
+fi
+if [[ ${image##*:} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    rtorrent_version=${image##*:}
+else
+    rtorrent_version=$(sed -n 's/^ARG RTORRENT_VERSION=//p' "${app_dir}/Dockerfile" | head -n 1)
 fi
 if [[ -z ${rtorrent_version} ]]; then
     printf 'no ARG RTORRENT_VERSION= in %s/Dockerfile\n' "${app_dir}" >&2
@@ -78,10 +83,50 @@ exposed=$(docker image inspect -f '{{json .Config.ExposedPorts}}' "${image}")
 
 printf 'image: %s\n\n' "${image}"
 
-# One SCGI exchange with the daemon, the frame ruTorrent's transport sends.
-cat > "${work}/check/scgi.php" <<'PHP'
+cat > "${work}/check/make_torrent.php" <<'PHP'
 <?php
-$body = '<?xml version="1.0"?><methodCall><methodName>system.client_version</methodName><params></params></methodCall>';
+if ($argc !== 3) {
+    fwrite(STDERR, "usage: make_torrent.php <data-file> <torrent-out>\n");
+    exit(2);
+}
+$data = file_get_contents($argv[1]);
+if ($data === false) {
+    fwrite(STDERR, "cannot read {$argv[1]}\n");
+    exit(1);
+}
+$name = basename($argv[1]);
+$piece = 16384;
+$pieces = '';
+for ($offset = 0; $offset < strlen($data); $offset += $piece) {
+    $pieces .= sha1(substr($data, $offset, $piece), true);
+}
+$info = 'd'
+    . '6:lengthi' . strlen($data) . 'e'
+    . '4:name' . strlen($name) . ':' . $name
+    . '12:piece lengthi' . $piece . 'e'
+    . '6:pieces' . strlen($pieces) . ':' . $pieces
+    . '7:privatei1e'
+    . 'e';
+if (file_put_contents($argv[2], 'd4:info' . $info . 'e') === false) {
+    fwrite(STDERR, "cannot write {$argv[2]}\n");
+    exit(1);
+}
+PHP
+
+# One SCGI exchange with the daemon, the frame ruTorrent's transport sends.
+cat > "${work}/check/rpc.php" <<'PHP'
+<?php
+if ($argc < 3) {
+    fwrite(STDERR, "usage: rpc.php <target> <method> [args...]\n");
+    exit(2);
+}
+$escape = static fn(string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+$params = '<param><value><string>' . $escape($argv[1]) . '</string></value></param>';
+for ($i = 3; $i < $argc; $i++) {
+    $params .= '<param><value><string>' . $escape($argv[$i]) . '</string></value></param>';
+}
+$body = '<?xml version="1.0"?><methodCall><methodName>' . $escape($argv[2]) . '</methodName><params>'
+    . $params . '</params></methodCall>';
 $header = "CONTENT_LENGTH\x00" . strlen($body) . "\x00CONTENT_TYPE\x00text/xml\x00"
     . "SCGI\x001\x00UNTRUSTED_CONNECTION\x000\x00";
 $socket = stream_socket_client('unix:///run/rtorrent/rpc.sock', $errno, $error, 10);
@@ -93,6 +138,13 @@ stream_set_timeout($socket, 10);
 fwrite($socket, strlen($header) . ':' . $header . ',' . $body);
 echo stream_get_contents($socket);
 PHP
+
+mkdir -p "${work}/data/downloads/rtorrent" "${work}/data/downloads/tv"
+chmod 0777 "${work}/data/downloads/rtorrent" "${work}/data/downloads/tv"
+printf 'rtorrent smoke default payload\n' > "${work}/data/downloads/rtorrent/smoke-default.bin"
+printf 'rtorrent smoke child payload\n' > "${work}/data/downloads/tv/smoke-child.bin"
+chmod 0666 "${work}/data/downloads/rtorrent/smoke-default.bin" \
+    "${work}/data/downloads/tv/smoke-child.bin"
 
 docker run -d --name "${rt}" \
     --read-only \
@@ -127,13 +179,146 @@ fi
 # --------------------------------------------------------------------------
 # rTorrent over its own socket
 # --------------------------------------------------------------------------
-rpc_check=$(docker exec "${rt}" php /check/scgi.php 2>&1 || true)
+rpc_raw() { docker exec "${rt}" php /check/rpc.php "$@" 2>&1 || true; }
+
+rpc_check=$(rpc_raw "" system.client_version)
 if grep -q '<methodResponse>' <<<"${rpc_check}" \
     && grep -q "<string>${rtorrent_version}</string>" <<<"${rpc_check}"; then
     ok "system.client_version is ${rtorrent_version} over the SCGI socket"
 else
     bad "system.client_version is ${rtorrent_version} over the SCGI socket (got: ${rpc_check:-nothing})"
 fi
+
+# --------------------------------------------------------------------------
+# torrent loads
+# --------------------------------------------------------------------------
+rpc_string() {
+    local xml value
+    xml=$(rpc_raw "$@")
+    if grep -q '<string></string>\|<string/>' <<<"${xml}"; then
+        return 0
+    fi
+    value=$(sed -n 's:.*<string>\(.*\)</string>.*:\1:p' <<<"${xml}")
+    printf '%s' "${value}"
+}
+
+rpc_i8() {
+    local xml
+    xml=$(rpc_raw "$@")
+    sed -n 's:.*<i8>\(-\{0,1\}[0-9][0-9]*\)</i8>.*:\1:p' <<<"${xml}"
+}
+
+torrent_hash() {
+    local name="$1" hash xml
+    xml=$(rpc_raw "" download_list)
+    for hash in $(grep -o '<string>[0-9a-fA-F]\{40\}</string>' <<<"${xml}" | sed 's/<[^>]*>//g' || true); do
+        if [[ $(rpc_string "${hash}" d.name) == "${name}" ]]; then
+            printf '%s\n' "${hash}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+wait_hash() {
+    local name="$1" hash
+    for _ in $(seq 1 30); do
+        hash=$(torrent_hash "${name}" || true)
+        if [[ -n ${hash} ]]; then
+            printf '%s\n' "${hash}"
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+torrent_ready() {
+    local hash="$1" done_ size_ left_
+    [[ $(rpc_i8 "${hash}" d.complete) == 1 ]] || return 1
+    [[ $(rpc_i8 "${hash}" d.hashing) == 0 ]] || return 1
+    done_=$(rpc_i8 "${hash}" d.bytes_done)
+    size_=$(rpc_i8 "${hash}" d.size_bytes)
+    left_=$(rpc_i8 "${hash}" d.left_bytes)
+    [[ -n ${done_} && ${done_} == "${size_}" && ${left_} == 0 ]]
+}
+
+check_torrent() { # check_torrent <label> <name> <torrent> <expected-dir> [dir-command]
+    local label="$1" name="$2" torrent="$3" expected_dir="$4" dir_command="${5:-}"
+    local load_response hash dir msg complete hashing bytes_done size_bytes left_bytes
+
+    if [[ -n ${dir_command} ]]; then
+        load_response=$(rpc_raw "" load.start "${torrent}" "${dir_command}")
+    else
+        load_response=$(rpc_raw "" load.start "${torrent}")
+    fi
+    if grep -q '<methodResponse>' <<<"${load_response}" && ! grep -q '<fault>' <<<"${load_response}"; then
+        ok "${label}: load.start accepted ${name}"
+    else
+        bad "${label}: load.start accepted ${name} (got: ${load_response:-nothing})"
+    fi
+
+    if hash=$(wait_hash "${name}" || true) && [[ -n ${hash} ]]; then
+        ok "${label}: torrent appears in download_list"
+    else
+        bad "${label}: torrent appears in download_list"
+        return 0
+    fi
+
+    if wait_for "${label} torrent to finish hashing" torrent_ready "${hash}"; then
+        ok "${label}: torrent completes"
+    else
+        bad "${label}: torrent completes"
+    fi
+
+    dir=$(rpc_string "${hash}" d.directory)
+    [[ ${dir} == "${expected_dir}" ]] \
+        && ok "${label}: d.directory is ${expected_dir}" \
+        || bad "${label}: d.directory is ${expected_dir} (got: ${dir:-nothing})"
+
+    msg=$(rpc_string "${hash}" d.message)
+    [[ -z ${msg} ]] \
+        && ok "${label}: d.message is empty" \
+        || bad "${label}: d.message is empty (got: ${msg})"
+
+    complete=$(rpc_i8 "${hash}" d.complete)
+    [[ ${complete} == '1' ]] \
+        && ok "${label}: d.complete=1" \
+        || bad "${label}: d.complete=1 (got: ${complete:-nothing})"
+
+    hashing=$(rpc_i8 "${hash}" d.hashing)
+    [[ ${hashing} == '0' ]] \
+        && ok "${label}: d.hashing=0" \
+        || bad "${label}: d.hashing=0 (got: ${hashing:-nothing})"
+
+    bytes_done=$(rpc_i8 "${hash}" d.bytes_done)
+    size_bytes=$(rpc_i8 "${hash}" d.size_bytes)
+    [[ -n ${bytes_done} && ${bytes_done} == "${size_bytes}" ]] \
+        && ok "${label}: d.bytes_done == d.size_bytes (${size_bytes})" \
+        || bad "${label}: d.bytes_done == d.size_bytes (got: ${bytes_done:-nothing} vs ${size_bytes:-nothing})"
+
+    left_bytes=$(rpc_i8 "${hash}" d.left_bytes)
+    [[ ${left_bytes} == '0' ]] \
+        && ok "${label}: d.left_bytes=0" \
+        || bad "${label}: d.left_bytes=0 (got: ${left_bytes:-nothing})"
+}
+
+if docker exec "${rt}" php /check/make_torrent.php \
+    /data/downloads/rtorrent/smoke-default.bin /config/smoke-default.torrent; then
+    ok "generated default-directory torrent"
+else
+    bad "generated default-directory torrent"
+fi
+if docker exec "${rt}" php /check/make_torrent.php \
+    /data/downloads/tv/smoke-child.bin /config/smoke-child.torrent; then
+    ok "generated child-directory torrent"
+else
+    bad "generated child-directory torrent"
+fi
+
+check_torrent "default" "smoke-default.bin" /config/smoke-default.torrent /data/downloads/rtorrent
+check_torrent "child" "smoke-child.bin" /config/smoke-child.torrent /data/downloads/tv \
+    d.directory.set=/data/downloads/tv
 
 # --------------------------------------------------------------------------
 # the runtime
