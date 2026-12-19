@@ -78,6 +78,7 @@ RUN set -eux; \
     patch -d /out -p1 -i /tmp/patches/rutorrent-geoip-country.patch; \
     patch -d /out -p1 -i /tmp/patches/rutorrent-create-mkbrr.patch; \
     patch -d /out -p1 -i /tmp/patches/rutorrent-task-run-as-web.patch; \
+    patch -d /out -p1 -i /tmp/patches/rutorrent-default-directory.patch; \
     chmod 0755 /out/plugins/create/mkbrr.sh; \
     tar -xzf /tmp/dracula.tar.gz --strip-components=1 -C /themes/dracula; \
     tar -xzf /tmp/modernui.tar.gz --strip-components=1 -C /themes/modernui; \
