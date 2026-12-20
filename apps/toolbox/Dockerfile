@@ -124,10 +124,18 @@ COPY --from=unrar /usr/bin/unrar-alpine /usr/bin/unrar
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+COPY patches/ /tmp/patches/
+
+# hadolint ignore=DL3018
 RUN set -eux; \
     python3 -m venv /opt/pyrosimple; \
     /opt/pyrosimple/bin/pip install --no-cache-dir --disable-pip-version-check \
         "pyrosimple==${PYROSIMPLE_VERSION}"; \
+    apk add --no-cache --virtual .pyrosimple-patch patch; \
+    patch -d /opt/pyrosimple/lib/python*/site-packages -p1 \
+        -i /tmp/patches/pyrosimple-default-directory.patch; \
+    apk del .pyrosimple-patch; \
+    rm -rf /tmp/patches; \
     /opt/pyrosimple/bin/rtcontrol --version > /tmp/version.txt; \
     grep -qF "${PYROSIMPLE_VERSION}" /tmp/version.txt; \
     for tool in rtcontrol rtxmlrpc; do \
