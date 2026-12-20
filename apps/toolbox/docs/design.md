@@ -83,6 +83,12 @@ fight Alpine's Python. Each command is linked into `/usr/local/bin`, so a login
 shell that resets `PATH` still finds it, and `rtcontrol`/`rtxmlrpc` are links to
 the wrapper that sets `PYRO_SCGI_URL` from `RTORRENT_RPC_URL`.
 
+The image patches pyrosimple's move actions so `rtcontrol --*-and-set` and the
+`PathMover` job refuse a destination that resolves to the daemon's default
+directory or one of its parents before stopping the torrent or moving files.
+rTorrent 0.16.30 refuses `d.directory.set` on those paths; checking first leaves
+the torrent and its files untouched.
+
 ### OpenSSH as any uid
 
 OpenSSH's programs call `getpwuid` at startup and exit with `No user exists for

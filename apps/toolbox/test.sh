@@ -150,6 +150,13 @@ else
     bad "rtcontrol takes its URL from RTORRENT_RPC_URL (got: ${out:-nothing})"
 fi
 
+out=$(run '/opt/pyrosimple/bin/python /testdata/move-guard.py')
+if [[ ${out} == 'move guard ok' ]]; then
+    ok "rtcontrol and PathMover refuse moves to the default directory and its parents"
+else
+    bad "rtcontrol and PathMover refuse moves to the default directory and its parents (got: ${out:-nothing})"
+fi
+
 # --------------------------------------------------------------------------
 # archives, and a recovery set
 # --------------------------------------------------------------------------

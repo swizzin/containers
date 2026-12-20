@@ -10,6 +10,7 @@
 | mkbrr | version and two per-arch sha256 values | Renovate moves the version; the checksums are replaced by hand |
 | par2cmdline-turbo | version and sha256 | Renovate moves the version; the checksum is replaced by hand |
 | pyrosimple | `PYROSIMPLE_VERSION` | Renovate |
+| pyrosimple patches | `apps/toolbox/patches/` | by hand when pyrosimple bumps |
 | Alpine packages | resolved at build time | nobody: the image digest records the set |
 
 The version lives in `metadata.yaml`; the generic workflows read it there and
@@ -28,8 +29,9 @@ checks that each tool answers its version (the whole `toolbox-help` list, with
 that mkbrr creates a torrent and inspects it, that 7z, unzip and unrar list a
 fixture, that par2 builds and verifies a recovery set, that `ssh-keygen` works
 as the arbitrary uid, that `rtcontrol` takes its URL from `RTORRENT_RPC_URL`,
-that a login shell shows the tool list while a command run through one does not,
-and that nothing outside `/data`, `$HOME` and `/tmp` can be written.
+that `rtcontrol` and `PathMover` refuse moves to the default directory and its
+parents, that a login shell shows the tool list while a command run through one
+does not, and that nothing outside `/data`, `$HOME` and `/tmp` can be written.
 
 The two fixtures are this repository's own: `fixture.zip` and `fixture.rar` each
 hold one file with one line of text, so testing the archive tools redistributes

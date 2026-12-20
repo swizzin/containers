@@ -36,6 +36,10 @@ again. To run one command instead, pass it after the image name.
 Mount an empty directory, owned by the same user, at `/home/toolbox` to keep
 shell history and tool config between sessions.
 
+`rtcontrol --*-and-set` and the pyrosimple `PathMover` job refuse a move when the
+destination resolves to the daemon's default directory or a parent, before touching the
+torrent or its files.
+
 ### Tools
 
 - **Torrents:** `mkbrr`, `rtcontrol`, `rtxmlrpc` and the other pyrosimple

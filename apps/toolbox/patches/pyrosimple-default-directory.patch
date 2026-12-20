@@ -1,0 +1,123 @@
+diff -ruN a/pyrosimple/job/move_path.py b/pyrosimple/job/move_path.py
+--- a/pyrosimple/job/move_path.py	2026-12-11 08:57:10.000000000 -0700
++++ b/pyrosimple/job/move_path.py	2026-12-19 18:32:19.816737389 -0700
+@@ -5,13 +5,18 @@
+ 
+ from pathlib import Path
+ 
+-from pyrosimple.error import ConfigurationError
++from pyrosimple.error import ConfigurationError, UserError
+ from pyrosimple.job import base
+ from pyrosimple.torrent import rtorrent
+ 
+ 
+ def move(i: rtorrent.RtorrentItem, target: str):
+     """Move a torrent path"""
++    if i.is_default_directory_or_parent(target):
++        raise UserError(
++            f"Refusing to move {i.hash} to {target}: rTorrent refuses "
++            "d.directory.set on the default directory or a parent"
++        )
+     i.stop()
+     shutil.move(str(i.datapath()), target)
+     i._engine.rpc.d.directory.set(i.hash, target)
+@@ -40,6 +45,11 @@
+         ):
+             self.log.debug("%s already moved, skipping", item.hash)
+             return
++        if item.is_default_directory_or_parent(target):
++            raise UserError(
++                f"Refusing to move {item.hash} to {target}: rTorrent refuses "
++                "d.directory.set on the default directory or a parent"
++            )
+         if self.config["dry_run"]:
+             self.log.info(
+                 "Would move %s from '%s' to '%s'", item.hash, item.datapath(), target
+diff -ruN a/pyrosimple/scripts/rtcontrol.py b/pyrosimple/scripts/rtcontrol.py
+--- a/pyrosimple/scripts/rtcontrol.py	2026-12-11 08:57:10.000000000 -0700
++++ b/pyrosimple/scripts/rtcontrol.py	2026-12-19 18:32:19.816737389 -0700
+@@ -546,6 +546,11 @@
+         if move_type.endswith(" and set"):
+             set_to_target = True
+             move_type = move_type[:-8]
++        if set_to_target and item.is_default_directory_or_parent(target):
++            self.fatal(
++                f"Refusing to move {item.hash} to {target}: rTorrent refuses "
++                "d.directory.set on the default directory or a parent"
++            )
+         if set_to_target:
+             was_started = item.is_active
+             item.stop()
+@@ -900,6 +905,15 @@
+                             for i in template_args
+                         )
+ 
++                    if (
++                        action_name in [f"{m} and set" for m in self.MOVE_TYPES]
++                        and item.is_default_directory_or_parent(args[0])
++                    ):
++                        self.fatal(
++                            f"Refusing to move {item.hash} to {args[0]}: rTorrent "
++                            "refuses d.directory.set on the default directory or a parent"
++                        )
++
+                     # Prompt for user input if enabled
+                     if (
+                         action["interactive"] or self.options.interactive
+diff -ruN a/pyrosimple/torrent/rtorrent.py b/pyrosimple/torrent/rtorrent.py
+--- a/pyrosimple/torrent/rtorrent.py	2026-12-11 08:57:10.000000000 -0700
++++ b/pyrosimple/torrent/rtorrent.py	2026-12-19 18:32:10.821718513 -0700
+@@ -240,6 +240,53 @@
+             path = Path(self._engine.properties["system.cwd"], path)
+         return path.expanduser()
+ 
++    def is_default_directory_or_parent(self, target: str) -> bool:
++        """Whether target resolves to the daemon's default directory or a parent.
++
++        rTorrent 0.16.30 expands, absolutises against its cwd and weakly
++        canonicalises both paths, then refuses d.directory.set on the default
++        directory and its parents. Check that before stopping a torrent or
++        touching its files, so a move cannot land before the setter faults.
++        """
++        default = self._engine.rpc.directory.default(rpc.NOHASH)
++        if (
++            not isinstance(target, str)
++            or not target
++            or not isinstance(default, str)
++            or not default
++        ):
++            return False
++        if target.startswith("~") or default.startswith("~"):
++            return True
++
++        def resolved(path: str, base: str = "") -> str:
++            if not os.path.isabs(path):
++                path = os.path.join(base, path) if base else path
++            return os.path.realpath(os.path.normpath(path))
++
++        if os.path.isabs(default):
++            default_dir = resolved(default)
++        else:
++            daemon_cwd = self._engine.rpc.system.cwd(rpc.NOHASH)
++            if not isinstance(daemon_cwd, str) or not daemon_cwd:
++                return True
++            default_dir = resolved(default, daemon_cwd)
++
++        targets = (
++            [resolved(target)]
++            if os.path.isabs(target)
++            else [
++                resolved(target, os.path.abspath(os.getcwd())),
++                resolved(target, self._engine.rpc.system.cwd(rpc.NOHASH)),
++            ]
++        )
++        for directory in targets:
++            if directory == default_dir:
++                return True
++            if default_dir.startswith(directory.rstrip(os.sep) + os.sep):
++                return True
++        return False
++
+     def announce_urls(self, default=[]):  # pylint: disable=dangerous-default-value
+         """Get a list of all announce URLs.
+         Returns `default` if no trackers are found at all.
