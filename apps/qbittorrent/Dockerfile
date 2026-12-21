@@ -19,7 +19,7 @@ ARG LT_VERSION=1.2.20
 # so a bare build runs on the smallest box; any other value fails the build.
 ARG PROFILE=base
 
-ARG ALPINE_IMAGE=docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+ARG ALPINE_IMAGE=docker.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 ARG UNRAR_IMAGE=ghcr.io/linuxserver/unrar:7.2.7-ls18@sha256:48c0ce2609bb3c35764956bbd9395e95b177421e3c74b3628c3676029f24f2e0
 
 ###############################################################################
@@ -53,7 +53,7 @@ ARG BOOST_TAG_LT1_2=boost-1.86.0
 ARG BOOST_TAG_LT2_1=boost-1.92.0
 
 # userdocs/qbittorrent-nox-static @ 28424098d2ee741bcbb19b3c6c7d2024cb92aa54
-ARG QBT_STATIC_SCRIPT_URL=https://raw.githubusercontent.com/userdocs/qbittorrent-nox-static/f3d417cb10a73ef64eb50947891dcb067c701c02/qbittorrent-nox-static.sh
+ARG QBT_STATIC_SCRIPT_URL=https://raw.githubusercontent.com/userdocs/qbittorrent-nox-static/4493674e58a802ed9e34966d37b427f3f3e86e37/qbittorrent-nox-static.sh
 ARG QBT_STATIC_SCRIPT_SHA256=698e332bdbeeaf502d3d5740223d2939274fc6bed6ed437139ae372b8fecab57
 
 # libiconv comes from ftpmirror.gnu.org's redirector, so it is pinned and handed
