@@ -3,7 +3,7 @@
 # Calibre-Web from the pinned PyPI release; docs/design.md has the runtime contract
 # and the design notes, docs/building.md the pins.
 
-ARG PYTHON_IMAGE=docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+ARG PYTHON_IMAGE=docker.io/library/python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 
 FROM ${PYTHON_IMAGE}
 
@@ -14,7 +14,7 @@ ARG CALIBREWEB_SHA256=b94ba3d12cd92fb40bf3d6c6c54793ffeb4e1cc7f46a81a465fb4adfaf
 
 # Calibre's empty-library schema, from the pinned Calibre tag; the app cannot
 # create a library itself.
-ARG CALIBRE_TAG=v9.20.0
+ARG CALIBRE_TAG=v9.21.0
 ARG CALIBRE_SHA256=3503d771a142fcfb2c4461b4346ee0b53b95b117209240d40f264c1c1218225f
 
 LABEL org.opencontainers.image.source="https://github.com/swizzin/containers" \
