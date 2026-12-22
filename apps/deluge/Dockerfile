@@ -3,7 +3,7 @@
 # Deluge 2.2.0 headless, one image per libtorrent line; docs/design.md has
 # the runtime contract and the design notes, docs/building.md the pins.
 
-ARG PYTHON_IMAGE=docker.io/library/python:3.12-alpine@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7
+ARG PYTHON_IMAGE=docker.io/library/python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
 
 # RARLAB's UnRAR for Deluge's Extractor plugin, which runs `unrar` from PATH.
 # Every image here uses the same digest; the Renovate rule bumps them together.
@@ -24,7 +24,7 @@ ARG LIBTORRENT_SHA256=de05681acc564651211b4351af7d633a7a225587f0604611d657729dec
 # It is built statically with -fPIC; Debian's and Alpine's packaged Boost are
 # too old for Python 3.12. The tarball is the b2-nodocs asset of boostorg/boost's
 # release, named by the version as Renovate writes it.
-ARG BOOST_VERSION=1.92.0
+ARG BOOST_VERSION=1.93.0
 ARG BOOST_SHA256=e2a814b3a158ab482c7a3d330f8bf5a7a8423d258a4e2fb396996e00fcee2111
 
 # mimalloc, preloaded into the Python process (docs/design.md "Why mimalloc"). The same
