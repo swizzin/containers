@@ -5,4 +5,4 @@
 name: rtorrent
 description: "rTorrent built from source on Alpine, with mimalloc and LTO. Headless, with XML-RPC over a socket. Runs with ghcr.io/swizzin/rutorrent for a web UI. Tags: latest, <version>, <minor>. Docs: github.com/swizzin/containers/tree/main/apps/rtorrent"
 upstream: https://github.com/rakshasa/rtorrent
-version: "0.16.31"
+version: "0.16.32"
