@@ -4,7 +4,7 @@
 # the runtime contract, the design notes and the pins.
 
 # The qBittorrent release; a bump is this value alone.
-ARG QBT_VERSION=5.3.1
+ARG QBT_VERSION=5.3.2
 
 # The libtorrent line, as its exact tag version. Both are built side by side and
 # each has its patch pair under patches/libtorrent/<version>/; a line without
