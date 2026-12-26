@@ -4,7 +4,7 @@
 name: rutorrent
 description: "ruTorrent with PHP-FPM and the tools its plugins use. Runs next to ghcr.io/swizzin/rtorrent and nginx; a compose file is in the docs. Tags: slim and full (adds ffmpeg and sox); latest is slim. Docs: github.com/swizzin/containers/tree/main/apps/rutorrent"
 upstream: https://github.com/Novik/ruTorrent
-version: "5.3.29"
+version: "5.3.30"
 
 # Two images from one Dockerfile. `slim` is the default and is also published
 # under the plain <version>, <version minor>, latest and sha-<12> tags; `full`
