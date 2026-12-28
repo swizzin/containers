@@ -54,7 +54,7 @@ ARG BOOST_TAG_LT2_1=boost-1.92.0
 
 # userdocs/qbittorrent-nox-static @ 28424098d2ee741bcbb19b3c6c7d2024cb92aa54
 ARG QBT_STATIC_SCRIPT_URL=https://raw.githubusercontent.com/userdocs/qbittorrent-nox-static/79a51e79ffe7f3e433ed7b79adb6dfb46db1cb5e/qbittorrent-nox-static.sh
-ARG QBT_STATIC_SCRIPT_SHA256=698e332bdbeeaf502d3d5740223d2939274fc6bed6ed437139ae372b8fecab57
+ARG QBT_STATIC_SCRIPT_SHA256=05efcf721d62857a5a1dd354644fc8fb7964069180d41dfc438c284f884374e9
 
 # libiconv comes from ftpmirror.gnu.org's redirector, so it is pinned and handed
 # to the script's cache; only the 1.2 line builds it, but both fetch it.
