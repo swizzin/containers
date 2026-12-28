@@ -20,7 +20,7 @@ app_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 rutorrent_version=$(sed -n 's/^version: "\(.*\)"/\1/p' "${app_dir}/metadata.yaml" | head -n 1)
 rtorrent_version=$(sed -n 's/^version: "\(.*\)"/\1/p' "${app_dir}/../rtorrent/metadata.yaml" | head -n 1)
 # The daemon image, pinned by tag and digest; Renovate's own manager moves it.
-rtorrent_image=${RTORRENT_IMAGE:-ghcr.io/swizzin/rtorrent:0.16.29}
+rtorrent_image=${RTORRENT_IMAGE:-ghcr.io/swizzin/rtorrent:0.16.32}
 
 # The web tier is the chart's container; this is the smoke test's fixture only.
 nginx_image=docker.io/nginxinc/nginx-unprivileged:1.31.7-alpine3.24@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e

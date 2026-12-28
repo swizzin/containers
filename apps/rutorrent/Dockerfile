@@ -5,9 +5,9 @@
 # with /usr/local/bin/rutorrent-tree at pod start; the daemon half of the pod is
 # the separate apps/rtorrent image.
 
-ARG ALPINE_IMAGE=docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+ARG ALPINE_IMAGE=docker.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # mkbrr is Go, and its go.mod asks for a newer Go than Alpine's package.
-ARG GOLANG_IMAGE=docker.io/library/golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
+ARG GOLANG_IMAGE=docker.io/library/golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa
 # The one unrar every image here carries: qBittorrent copies the same digest.
 ARG UNRAR_IMAGE=ghcr.io/linuxserver/unrar:7.2.7-ls18@sha256:48c0ce2609bb3c35764956bbd9395e95b177421e3c74b3628c3676029f24f2e0
 
@@ -26,16 +26,16 @@ ARG RUTORRENT_SHA256=1152ed14d4a83f8c19a38ed81e34678c2ce7ee2548251bc1ffc99775a63
 
 # ruTorrent's extra themes and the one third-party plugin, each pinned by
 # version and archive sha256; licences are in README.md.
-ARG DRACULA_VERSION=0.4.2
-ARG DRACULA_SHA256=12479c8cf986a752dfad61d139331b96b79678600d78f9c2e7342204af402eb3
+ARG DRACULA_VERSION=0.4.3
+ARG DRACULA_SHA256=8bcb05332f1ecc05033dd6a54950d2d1790901173da5d77fdd2605299453b1eb
 ARG MODERNUI_VERSION=1.0.3
 ARG MODERNUI_SHA256=a3482f5bbe139d4a7c6e5235868f32942b3af956a0bad2b54ae5e2f6f93e560e
 ARG MATERIAL3_VERSION=1.0.0
 ARG MATERIAL3_SHA256=87b5e20e6792ecd16fbc40f19cd5ba738f6e09f9bce3fe52ea09a2cb5a526763
-ARG QUICKBOX_VERSION=2.7.2
-ARG QUICKBOX_SHA256=2b65a4e737020343bdd11de0489ecbd980f12ed1e55d8f325ac92d9b9d8f2b24
-ARG FIXDATE_VERSION=0.1.0
-ARG FIXDATE_SHA256=c2ff51e6cbcb56380486368f81c057de8f60d3ccd1460c0e640cfd874d9a8721
+ARG QUICKBOX_VERSION=2.7.3
+ARG QUICKBOX_SHA256=cd443fb4b07aac47c0352ab44e2f9b599a2256baec337356693a8f2eebd5935d
+ARG FIXDATE_VERSION=0.1.1
+ARG FIXDATE_SHA256=5694ef784d3b4a1d86fa98a14c0d84c4d032a1892669bfdcff95854128e5c9cc
 
 # DB-IP Lite Country (CC BY 4.0, keyless). A URL that means "latest" cannot be
 # checksummed, so the month is a hand-bumped pin.
