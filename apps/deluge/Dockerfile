@@ -29,8 +29,8 @@ ARG BOOST_SHA256=e2a814b3a158ab482c7a3d330f8bf5a7a8423d258a4e2fb396996e00fcee211
 
 # mimalloc, preloaded into the Python process (docs/design.md "Why mimalloc"). The same
 # release qBittorrent pins; a Renovate rule groups them.
-ARG MIMALLOC_TAG=v3.7.2
-ARG MIMALLOC_SHA256=17dc88504eeb6afd06608fb3ee9ded73e1b482a8a606fbccf195a0fd3200b7eb
+ARG MIMALLOC_TAG=v3.7.3
+ARG MIMALLOC_SHA256=c588f4c202a6e009258125f163b4964a435aa2c9abc0f158de2a7c8d2682e684
 
 # hadolint ignore=DL3018
 RUN apk add --no-cache \
