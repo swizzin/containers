@@ -9,9 +9,9 @@ FROM ${ALPINE_IMAGE} AS build
 
 # The release pair. Both tarballs come from the rTorrent release; a bump is two
 # versions and two hand-replaced sha256s (README, "Pins and updating").
-ARG RTORRENT_VERSION=0.16.32
+ARG RTORRENT_VERSION=0.16.33
 ARG RTORRENT_SHA256=9e974d3580efa29294d8351bb8bd7c6aada84820e056affdd907114c2924bc55
-ARG LIBTORRENT_VERSION=0.16.32
+ARG LIBTORRENT_VERSION=0.16.33
 ARG LIBTORRENT_SHA256=61600ffd7c05f78c9e08bef5b977a043ca6695b430f46fb91c4de73f885d9b06
 
 # libcurl against c-ares, so the HTTP tracker and RSS paths resolve
@@ -120,7 +120,7 @@ RUN set -eux; \
 FROM ${ALPINE_IMAGE}
 
 ARG APP_VERSION
-ARG RTORRENT_VERSION=0.16.32
+ARG RTORRENT_VERSION=0.16.33
 
 LABEL org.opencontainers.image.source="https://github.com/swizzin/containers" \
       org.opencontainers.image.licenses="GPL-2.0-or-later" \
