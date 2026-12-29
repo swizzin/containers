@@ -10,9 +10,9 @@ FROM ${ALPINE_IMAGE} AS build
 # The release pair. Both tarballs come from the rTorrent release; a bump is two
 # versions and two hand-replaced sha256s (README, "Pins and updating").
 ARG RTORRENT_VERSION=0.16.33
-ARG RTORRENT_SHA256=9e974d3580efa29294d8351bb8bd7c6aada84820e056affdd907114c2924bc55
+ARG RTORRENT_SHA256=2ca0b3472d9de1d1f562787f2242a8803c3e767c37fc675919bbdfa0acd82b24
 ARG LIBTORRENT_VERSION=0.16.33
-ARG LIBTORRENT_SHA256=61600ffd7c05f78c9e08bef5b977a043ca6695b430f46fb91c4de73f885d9b06
+ARG LIBTORRENT_SHA256=b3a48c4aab26ac92c612fe296d70f30a6d805ff8c9f6757bfe4e63fbbd5ed1d5
 
 # libcurl against c-ares, so the HTTP tracker and RSS paths resolve
 # asynchronously; libtorrent carries UDNS for DHT and UDP trackers.
